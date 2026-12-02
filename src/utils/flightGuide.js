@@ -1,22 +1,22 @@
 export const FLIGHT_GUIDANCE = {
   touch: {
-    title: "위로 쓸어 별 사이로 다가가 보세요",
-    detail: "좌우로 쓸어 둘러보기 · 별을 눌러 글 읽기",
+    title: "화면을 위로 밀면 지구 쪽으로 나아갑니다",
+    detail: "좌우로 밀면 주변을 둘러봅니다",
   },
   mouse: {
-    title: "위로 스크롤해 별 사이로",
-    detail: "아래로 스크롤해 돌아오기 · 드래그로 둘러보기",
+    title: "아래로 스크롤하면 지구 쪽으로 나아갑니다",
+    detail: "위로 스크롤하면 돌아오고, 끌면 주변을 둘러봅니다",
   },
 };
 
 export const READING_GUIDANCE = {
   touch: {
     title: "별이나 제목을 눌러 글을 읽어보세요",
-    detail: "위아래로 쓸어 이동 · 좌우로 둘러보기",
+    detail: "위아래로 밀어 이동하고, 좌우로 밀어 둘러봅니다",
   },
   mouse: {
     title: "별이나 제목을 눌러 글을 읽어보세요",
-    detail: "드래그로 둘러보기 · 아래 슬라이더로 이동",
+    detail: "스크롤로 이동하고, 끌어서 둘러봅니다",
   },
 };
 

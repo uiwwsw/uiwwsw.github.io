@@ -26,10 +26,3 @@ export function resolveReadingBand(progress,count,previous=null) {
   }
   return Math.round(clamp((progress-READING_START)/(READING_END-READING_START))*(count-1));
 }
-export const navigationSample = (start,target,elapsed,duration) => {
-  const t=clamp(elapsed/duration);
-  if(t===0)return start;
-  if(t===1)return target;
-  const ease=t*t*t*(t*(t*6-15)+10);
-  return start+(target-start)*ease;
-};

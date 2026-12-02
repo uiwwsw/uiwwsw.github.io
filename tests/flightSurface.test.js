@@ -3,12 +3,6 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { bindFlightSurface } from "../src/utils/flightSurface.js";
 import { createFlightInput } from "../src/utils/flightInput.js";
-import {
-  createFlightMotion,
-  queueFlightImpulse,
-  stepFlightMotion,
-  stopFlightMotion,
-} from "../src/utils/flightMotion.js";
 
 function emitter() {
   const listeners = new Map();
@@ -65,22 +59,21 @@ function setup() {
     }
   };
   const input = createFlightInput();
-  const motion = createFlightMotion(0.3);
   const impulses = [];
   let manual = 0;
+  let looks = 0;
   const cleanup = bindFlightSurface({
     surface,
     host,
     input,
     onTravel(delta) {
       impulses.push(delta);
-      queueFlightImpulse(motion, delta);
     },
     onManualInput() {
       manual++;
     },
     onLook() {
-      stopFlightMotion(motion);
+      looks++;
     },
   });
   const pointer = (name, x, y, id = 1, target = surface) =>
@@ -97,7 +90,6 @@ function setup() {
     surface,
     host,
     input,
-    motion,
     impulses,
     captured,
     frames,
@@ -105,21 +97,19 @@ function setup() {
     tick,
     cleanup,
     manual: () => manual,
+    looks: () => looks,
   };
 }
 
-test("surface drag stops prior zoom coast, leaves travel unchanged and suppresses only its click", () => {
+test("a sideways drag looks around, never travels and suppresses only its own click", () => {
   const s = setup();
-  queueFlightImpulse(s.motion, 0.04);
   const label = { closest: () => null }; // star-label intentionally isn't a control
   s.pointer("pointerdown", 200, 200, 1, label);
   assert.equal(s.captured.size, 0, "a tap isn't forcibly captured");
   s.pointer("pointermove", 450, 220, 1, label);
   assert.ok(s.input.lookY > 0);
   s.tick();
-  assert.equal(s.motion.pending, 0);
-  stepFlightMotion(s.motion, 1 / 60);
-  assert.equal(s.motion.distance, 0.3);
+  assert.ok(s.looks() > 0);
   s.pointer("pointerup", 450, 220);
   assert.equal(
     s.surface.emit("click", { target: label }).defaultPrevented,
@@ -171,7 +161,7 @@ test("two-pointer capture and one RAF batch prevent zoom from pure two-finger pa
   s.pointer("pointermove", 240, 251, 2);
   s.tick();
   assert.equal(s.input.lookY, 0);
-  assert.ok(s.impulses.at(-1) < 0, "remaining finger resumes vertical scrolling");
+  assert.equal(s.impulses.length, 1, "a remaining vertical finger belongs to native scrolling");
   s.pointer("pointerup", 240, 251, 2);
   assert.equal(s.captured.size, 0);
   s.cleanup();
@@ -185,7 +175,11 @@ test("sky gestures prevent native selection and dragging without disabling label
     const title = { closest: (selector) => selector === ".star-label" ? label : null };
     const event = { target: title, pointerType, pointerId: 1, button: 0,
       isPrimary: true, clientX: 100, clientY: 100 };
-    assert.equal(s.surface.emit("pointerdown", event).defaultPrevented, true);
+    assert.equal(
+      s.surface.emit("pointerdown", event).defaultPrevented,
+      pointerType !== "touch",
+      "a touch stays with the browser so the page can scroll",
+    );
     assert.equal(focused, true);
     assert.equal(s.surface.emit("selectstart", { target: title }).defaultPrevented, true);
     assert.equal(s.surface.emit("dragstart", { target: title }).defaultPrevented, true);
@@ -225,13 +219,13 @@ test("OS cancellation, focus loss, unexpected capture loss and unmount discard p
     s.pointer("pointerdown", 100, 200);
     s.pointer("pointerdown", 200, 200, 2);
     s.pointer("pointermove", 230, 200, 2);
-    queueFlightImpulse(s.motion, 0.04);
+    const looks = s.looks();
     if (reason === "unmount") s.cleanup();
     else if (reason === "blur") s.host.emit("blur");
     else s.surface.emit(reason, { pointerId: 2 });
     assert.equal(s.frames.size, 0, reason);
     assert.equal(s.captured.size, 0, reason);
-    assert.equal(s.motion.pending, 0, reason);
+    assert.ok(s.looks() > looks, reason);
     s.tick();
     s.pointer("pointermove", 330, 200, 2);
     assert.deepEqual(s.impulses, [], reason);
@@ -241,7 +235,7 @@ test("OS cancellation, focus loss, unexpected capture loss and unmount discard p
   }
 });
 
-test("controls, native browser zoom and desktop wheel keep their own behavior", () => {
+test("controls keep their own behavior and the wheel is never intercepted", () => {
   const s = setup();
   const control = { closest: () => ({}) };
   assert.equal(s.pointer("pointerdown", 100, 100, 1, control).defaultPrevented, false);
@@ -250,19 +244,11 @@ test("controls, native browser zoom and desktop wheel keep their own behavior", 
   s.pointer("pointermove", 100, 300, 1, control);
   assert.equal(s.input.lookY, 0);
   const wheel = { deltaX: 0, deltaY: 100, deltaMode: 0 };
-  assert.equal(
-    s.surface.emit("wheel", { ...wheel, target: control }).defaultPrevented,
-    false,
-  );
-  assert.equal(
-    s.surface.emit("wheel", { ...wheel, ctrlKey: true }).defaultPrevented,
-    false,
-  );
-  assert.equal(s.manual(), 0);
-  assert.equal(s.surface.emit("wheel", wheel).defaultPrevented, true);
-  assert.deepEqual(s.impulses, []);
+  assert.equal(s.surface.listeners.has("wheel"), false);
+  assert.equal(s.surface.emit("wheel", wheel).defaultPrevented, false);
   s.tick();
-  assert.deepEqual(s.impulses, [-0.018000000000000002]);
+  assert.equal(s.manual(), 0);
+  assert.deepEqual(s.impulses, []);
   s.input.dragged = true;
   assert.equal(
     s.surface.emit("click", { target: control }).defaultPrevented,
@@ -271,87 +257,42 @@ test("controls, native browser zoom and desktop wheel keep their own behavior", 
   s.cleanup();
 });
 
-test("wheel batches normalize units, use the net axis and stop when the surface loses focus", () => {
-  const s = setup();
-  const scroll = (deltaX, deltaY, deltaMode = 0, options) =>
-    s.surface.emit("wheel", { deltaX, deltaY, deltaMode, ...options });
-
-  scroll(13, 2);
-  scroll(0, -3, 1);
-  const nonCancelable = scroll(0, -48, 0, { cancelable: false });
-  assert.equal(nonCancelable.defaultPrevented, false);
-  assert.equal(s.frames.size, 1);
-  assert.equal(s.manual(), 0);
-  s.tick();
-  assert.equal(s.manual(), 1);
-  assert.deepEqual(s.impulses, [0.018000000000000002]);
-  assert.equal(s.input.lookX, 0);
-
-  scroll(500, 320);
-  s.tick();
-  assert.equal(s.impulses.length, 1);
-  assert.ok(s.input.lookX < 0);
-
-  scroll(0, -100);
-  scroll(0, 100);
-  s.tick();
-  assert.equal(s.impulses.length, 1);
-  scroll(0, -100);
-  s.host.emit("blur");
-  s.tick();
-  assert.equal(s.impulses.length, 1);
-  assert.equal(s.frames.size, 0);
-  s.cleanup();
-});
-
-test("a diagonal trackpad sample keeps flying until lateral intent is clear", () => {
-  const s = setup();
-  s.surface.emit("wheel", { deltaX: 88, deltaY: -80, deltaMode: 0 });
-  s.tick();
-  assert.ok(s.impulses[0] > 0);
-  assert.equal(s.input.lookX, 0);
-  s.cleanup();
-});
-
-test("custom pinch is scoped to the sky; reading and controls retain native zoom", () => {
+test("the sky lets the page scroll vertically; reading and controls retain native zoom", () => {
   const css = readFileSync(
     new URL("../src/index.css", import.meta.url),
     "utf8",
   );
-  assert.match(css, /\.observatory\s*\{\s*touch-action: auto/);
-  assert.match(css, /\.universe-canvas\s*\{[^}]*touch-action: none/);
-  assert.match(css, /\.star-label\s*\{\s*touch-action: none/);
-  assert.match(css, /\.panel\s*\{\s*touch-action: pan-y pinch-zoom/);
-  assert.match(css, /\.intro\s*\{\s*pointer-events: none/);
-  assert.match(css, /\.journey-button\s*\{\s*pointer-events: auto/);
+  const rule = (selector) =>
+    css.match(new RegExp(`(?:^|\\n)${selector}\\s*\\{([^}]*)\\}`))?.[1] ?? "";
+  assert.match(rule("\\.universe-canvas"), /touch-action: pan-y/);
+  assert.match(rule("\\.star-label"), /touch-action: pan-y/);
+  assert.match(rule("\\.panel"), /touch-action: pan-y pinch-zoom/);
+  assert.doesNotMatch(css, /overscroll-behavior(-y)?: none/);
+  const scene = readFileSync(
+    new URL("../src/components/UniverseScene.jsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(scene, /touchAction: "pan-y"/);
   const app = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
-  assert.match(app, /한 손가락으로 위로 쓸어 다가가고 아래로 쓸어 돌아옵니다/);
-  assert.match(app, /onLook: stopTravel/);
-  assert.doesNotMatch(app, /아래로 끌어 다가가기|가로·대각선 · 시선/);
+  assert.match(app, /onTravel: nudge/);
+  assert.doesNotMatch(app, /deltaY|addEventListener\("wheel"/);
   const html = readFileSync(
     new URL("../src/index.html", import.meta.url),
     "utf8",
   );
-  assert.doesNotMatch(html, /user-scalable=no|maximum-scale=1/);
+  assert.doesNotMatch(html, /user-scalable=no|maximum-scale=1|overflow: hidden/);
 });
 
-
-test("one-finger scrolling keeps driving flight across repeated strokes and opening completion", () => {
+test("one-finger vertical strokes never drive the flight or the view", () => {
   const s = setup();
-  s.input.opening = true;
-  s.pointer("pointerdown", 180, 500);
-  s.pointer("pointermove", 180, 400);
-  s.input.opening = false;
-  s.pointer("pointermove", 180, 300);
-  assert.equal(s.impulses.length, 0, "travel waits for a single frame");
-  assert.equal(s.frames.size, 1);
-  s.pointer("pointerup", 180, 300);
-  assert.equal(s.impulses.length, 1, "release flushes the frame exactly once");
-  s.pointer("pointerdown", 180, 500);
-  s.pointer("pointermove", 180, 300);
-  s.pointer("pointerup", 180, 300);
-  assert.deepEqual(s.impulses, [0.12, 0.12]);
-  assert.ok(s.impulses.every(delta => delta > 0));
+  for (let stroke = 0; stroke < 2; stroke++) {
+    s.pointer("pointerdown", 180, 500);
+    s.pointer("pointermove", 180, 400);
+    s.pointer("pointermove", 180, 300);
+    s.pointer("pointerup", 180, 300);
+  }
+  s.tick();
+  assert.deepEqual(s.impulses, []);
   assert.equal(s.input.lookY, 0);
   assert.equal(s.captured.size, 0);
   s.cleanup();

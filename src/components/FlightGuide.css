@@ -4,18 +4,17 @@
   position: absolute;
   z-index: 21;
   left: 50%;
-  bottom: max(8px, env(safe-area-inset-bottom));
+  bottom: calc(max(18px, env(safe-area-inset-bottom)) + 60px);
   display: flex;
   align-items: center;
   gap: 9px;
   width: max-content;
   max-width: calc(100% - 32px);
   padding: 6px 18px 6px 10px;
-  border: 1px solid #adbec533;
-  border-radius: 30px;
-  background: #0a1420f2;
-  box-shadow: 0 4px 20px #0003;
-  color: var(--gold);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #0b0b0df2;
+  color: var(--moon);
   pointer-events: none;
   user-select: none;
   opacity: 0;
@@ -37,17 +36,17 @@
 }
 .flight-guide-copy p {
   margin: 0 0 3px;
-  font-size: 12px;
-  font-weight: 550;
-  line-height: 1.3;
-  letter-spacing: -0.01em;
-  color: #e3e7e7;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -0.015em;
+  color: #fff;
 }
 .flight-guide-copy span {
   display: block;
-  font-size: 10px;
+  font-size: 13px;
   line-height: 1.4;
-  color: #adbbc9;
+  color: var(--regolith);
 }
 .guide-trace {
   opacity: 0.5;

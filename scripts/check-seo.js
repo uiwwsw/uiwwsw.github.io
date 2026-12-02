@@ -89,7 +89,7 @@ for (const path of expectedPaths) {
       .map((node) => $(node).attr("href"));
     assert.deepEqual(
       new Set(criticalImages),
-      new Set([SCENE_TEXTURES.day, SCENE_TEXTURES.moon]),
+      new Set([SCENE_TEXTURES.day]),
     );
     const preloads = $("head link[data-scene-preload]").toArray();
     assert.equal(preloads.length, 2);

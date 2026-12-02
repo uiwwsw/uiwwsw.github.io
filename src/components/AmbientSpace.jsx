@@ -54,7 +54,7 @@ export default React.memo(function AmbientSpace({
   visitSeed = 0,
   paused,
   compact,
-  focus = 0,
+  journeyRef,
   diagnostics,
   onDiagnostics,
 }) {
@@ -80,10 +80,11 @@ export default React.memo(function AmbientSpace({
   );
   const streakUniforms = useMemo(() => ({ uOpacity: { value: 0 } }), []);
   useFrame(({ camera }, delta) => {
+    const focus = journeyRef.current.focus;
     time.current = advanceAmbientTime(time.current, delta, paused);
     dustUniforms.uTime.value = time.current;
     dustUniforms.uOpacity.value = 1 - focus;
-    dustUniforms.uPixelRatio.value = Math.min(gl.getPixelRatio(), 1.6);
+    dustUniforms.uPixelRatio.value = Math.min(gl.getPixelRatio(), 2);
     const passage = distantStreak(time.current, schedule);
     reportTime.current = advanceAmbientTime(reportTime.current, delta, false);
     if (diagnostics && reportTime.current - lastReport.current > 1) {

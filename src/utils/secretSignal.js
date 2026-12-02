@@ -23,26 +23,6 @@ export function earthFocusFov(strength, compact) {
   return initial + ((compact ? 38 : 32) - initial) * earthFocusBlend(strength);
 }
 
-export function advanceFlight(distance, delta) {
-  if (!Number.isFinite(delta)) return distance;
-  // The last stretch is pressure against a field, not more normal travel.
-  // Stronger resistance near the signal; reverse input always remains easy.
-  const effort =
-    delta > 0 && distance >= 1
-      ? (Math.min(delta, 0.08) * 0.4) / (1 + 2.2 * signalStrength(distance) ** 2)
-      : delta;
-  const next = clamp(distance + effort, 0, SIGNAL_DISTANCE);
-  // Arriving at Earth is not enough: another deliberate forward input is needed.
-  return distance < 1 && next > 1 ? 1 : next;
-}
-
-export function releaseSignal(distance, delta) {
-  if (distance <= 1 || distance >= SIGNAL_DISTANCE) return distance;
-  if (!Number.isFinite(delta) || delta <= 0) return distance;
-  const remaining = (distance - 1) * Math.exp(-2.8 * delta);
-  return remaining < 0.0003 ? 1 : 1 + remaining;
-}
-
 export function signalFlightPose(progress, strength, compact, koreaNormal) {
   const pose = flightPose(progress, compact);
   if (strength <= 0) return pose;

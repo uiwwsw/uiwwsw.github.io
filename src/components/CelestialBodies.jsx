@@ -1,4 +1,4 @@
-import React, { Suspense, useEffect, useMemo, useRef } from "react";
+import React, { useEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { useTexture } from "@react-three/drei";
 import * as THREE from "three";
@@ -16,7 +16,6 @@ import {
   seoulGlowStrength,
   seoulGlowShader,
 } from "../utils/earthSignalGlow.js";
-import { SceneBoundary } from "./Interface";
 import {
   assemblyEarthPosition,
 } from "../utils/worldAssembly.js";
@@ -33,11 +32,8 @@ import {
   configureEarthTextures,
   earthCloudOffset,
 } from "../utils/earthLayers.js";
-import {
-  seededRandom,
-  earthPosition,
-  EARTH_RADIUS,
-} from "../utils/observatory";
+import { createLunarDetail } from "../utils/lunarDetail.js";
+import { earthPosition, EARTH_RADIUS } from "../utils/observatory";
 
 const planetVertex = `
   varying vec2 vUv;
@@ -122,26 +118,72 @@ const atmosphereFragment = `
   }
 `;
 const ignoreOptionalTextureError = () => {};
-function EarthDetails({ uniforms, detailsReady }) {
-  const [night, surface] = useTexture(
-    [SCENE_TEXTURES.night, SCENE_TEXTURES.clouds],
-    configureEarthTextures,
-  );
+// Night lights and clouds are optional. They are decoded off the main thread
+// and handed to the GPU only while the traveller is standing still, so they
+// can never cost a frame of scrolling.
+async function loadDetailTexture(url, signal) {
+  const response = await fetch(url, { signal });
+  if (!response.ok) throw new Error(`texture ${response.status}`);
+  const bitmap = await createImageBitmap(await response.blob(), {
+    imageOrientation: "flipY",
+    premultiplyAlpha: "none",
+    colorSpaceConversion: "none",
+  });
+  const texture = new THREE.Texture(bitmap);
+  configureEarthTextures([texture]);
+  texture.flipY = false;
+  return texture;
+}
+function EarthDetails({ uniforms, detailsReady, journeyRef }) {
+  const gl = useThree((state) => state.gl);
+  const invalidate = useThree((state) => state.invalidate);
+  const pending = useRef([]);
+  const still = useRef(0);
   useEffect(() => {
-    uniforms.nightMap.value = night;
-    uniforms.surfaceMap.value = surface;
-    detailsReady.current = true;
+    if (typeof createImageBitmap !== "function") return undefined;
+    const controller = new AbortController();
+    const loaded = [];
+    Promise.all(
+      [SCENE_TEXTURES.night, SCENE_TEXTURES.clouds].map((url) =>
+        loadDetailTexture(url, controller.signal),
+      ),
+    ).then(([night, surface]) => {
+      loaded.push(night, surface);
+      if (controller.signal.aborted) return;
+      pending.current = [["nightMap", night], ["surfaceMap", surface]];
+      invalidate();
+    }).catch(ignoreOptionalTextureError);
     return () => {
+      controller.abort();
+      pending.current = [];
       detailsReady.current = false;
+      for (const texture of loaded) {
+        texture.dispose();
+        texture.image?.close?.();
+      }
     };
-  }, [night, surface, uniforms, detailsReady]);
+  }, [uniforms, detailsReady, invalidate]);
+  useFrame((_, delta) => {
+    if (!pending.current.length) return;
+    const journey = journeyRef.current;
+    const moving = Math.abs(journey.speed) > 0.02 ||
+      Math.abs(journey.target - journey.screens) > 0.01;
+    still.current = moving ? 0 : still.current + delta;
+    // Arriving without them would show a bare planet, so stop waiting there.
+    if (still.current < 0.2 && journey.distance < 0.72) return;
+    still.current = 0;
+    const [name, texture] = pending.current.shift();
+    gl.initTexture(texture);
+    uniforms[name].value = texture;
+    if (!pending.current.length) detailsReady.current = true;
+  });
   return null;
 }
 
 export const Earth = React.memo(function Earth({
   paused,
   compact,
-  signal = 0,
+  journeyRef,
   focusRef,
   enhance,
   assemblyRef,
@@ -178,6 +220,7 @@ export const Earth = React.memo(function Earth({
   const detailsReady = useRef(false);
   const detailMix = useRef(0);
   useFrame((_, delta) => {
+    const signal = journeyRef.current.signal;
     const assembly = assemblyRef.current;
     arrival.current.position.set(
       ...assemblyEarthPosition(assembly.layout, assembly.earth),
@@ -231,11 +274,11 @@ export const Earth = React.memo(function Earth({
       quaternion={orientation}
     >
       {enhance && (
-        <SceneBoundary onError={ignoreOptionalTextureError}>
-          <Suspense fallback={null}>
-            <EarthDetails uniforms={uniforms} detailsReady={detailsReady} />
-          </Suspense>
-        </SceneBoundary>
+        <EarthDetails
+          uniforms={uniforms}
+          detailsReady={detailsReady}
+          journeyRef={journeyRef}
+        />
       )}
       <group ref={globe}>
         <mesh
@@ -281,20 +324,55 @@ export const Earth = React.memo(function Earth({
     </group>
   );
 });
+const lunarVertex = `
+  varying vec3 vWorld;
+  varying vec3 vNormal;
+  void main() {
+    vec4 world = modelMatrix * vec4(position, 1.0);
+    vWorld = world.xyz;
+    vNormal = normalize(mat3(modelMatrix) * normal);
+    gl_Position = projectionMatrix * viewMatrix * world;
+  }
+`;
+// Airless ground: one hard sun, no haze, and black where the light cannot
+// reach. Two scales of the same detail map hide its repetition.
+const lunarFragment = `
+  uniform sampler2D detail;
+  varying vec3 vWorld;
+  varying vec3 vNormal;
+  void main() {
+    vec3 sun = normalize(vec3(-0.95, 0.45, 0.45));
+    vec3 fine = texture2D(detail, vWorld.xz * 0.085).rgb;
+    vec3 broad = texture2D(detail, vWorld.zx * 0.019 + 0.37).rgb;
+    float range = distance(cameraPosition, vWorld);
+    float crisp = 1.0 - smoothstep(30.0, 150.0, range);
+    vec3 n = normalize(
+      vNormal +
+      vec3(fine.r - 0.5, 0.0, fine.g - 0.5) * (0.3 + crisp * 0.5) +
+      vec3(broad.g - 0.5, 0.0, broad.r - 0.5) * 0.5
+    );
+    float light = max(dot(n, sun), 0.0);
+    float relief = max(dot(normalize(vNormal), sun), 0.0);
+    float albedo = mix(0.84, 1.08, broad.b) * mix(0.93, 1.06, fine.b);
+    vec3 dust = vec3(0.46, 0.45, 0.43) * albedo;
+    vec3 color = dust * (pow(light, 0.9) * 1.4 * smoothstep(0.0, 0.12, relief + 0.04));
+    color += dust * vec3(0.012, 0.017, 0.028);
+    gl_FragColor = vec4(color, 1.0);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }
+`;
 export const LunarSurface = React.memo(function LunarSurface({ compact, assemblyRef }) {
   const { gl } = useThree();
   const ground = useRef();
-  const rocks = useRef();
   const lastCulling = useRef(null);
   useFrame(() => {
     const cull = assemblyRef.current.phase === "done";
     if (lastCulling.current === cull) return;
     ground.current.frustumCulled = cull;
-    rocks.current.frustumCulled = cull;
     lastCulling.current = cull;
   }, -1);
-  const map = useTexture(SCENE_TEXTURES.moon);
-  const { geometry, craters } = useMemo(() => {
+  const geometry = useMemo(() => {
     const craters = createLunarCraters();
     const geometry = new THREE.PlaneGeometry(
       260,
@@ -311,51 +389,34 @@ export const LunarSurface = React.memo(function LunarSurface({ compact, assembly
       );
     geometry.computeVertexNormals();
     geometry.computeBoundingSphere();
-    return { geometry, craters };
+    return geometry;
   }, [compact]);
-  const lunarMap = useMemo(() => {
-    const texture = map.clone();
+  const detail = useMemo(() => {
+    const { size, data } = createLunarDetail(512);
+    const texture = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
     texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-    texture.repeat.set(9, 8);
-    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.magFilter = THREE.LinearFilter;
+    texture.minFilter = THREE.LinearMipmapLinearFilter;
+    texture.generateMipmaps = true;
+    texture.anisotropy = Math.min(8, gl.capabilities.getMaxAnisotropy());
     texture.needsUpdate = true;
     return texture;
-  }, [map]);
+  }, [compact, gl]);
+  const uniforms = useMemo(() => ({ detail: { value: detail } }), [detail]);
   React.useLayoutEffect(() => {
-    gl.initTexture(lunarMap);
-  }, [gl, lunarMap]);
-  React.useLayoutEffect(() => {
-    const random = seededRandom(42);
-    const dummy = new THREE.Object3D();
-    for (let i = 0; i < 180; i++) {
-      const x = (random() - 0.5) * 120;
-      const z = random() * 120 - 50;
-      const scale = 0.12 + Math.pow(random(), 3) * 1.3;
-      dummy.position.set(x, lunarHeight(x, z, craters) + scale * 0.2, z);
-      dummy.scale.set(scale * 1.4, scale * 0.65, scale);
-      dummy.rotation.set(random(), random() * 6, random());
-      dummy.updateMatrix();
-      rocks.current.setMatrixAt(i, dummy.matrix);
-    }
-    rocks.current.instanceMatrix.needsUpdate = true;
-  }, [craters]);
+    gl.initTexture(detail);
+  }, [gl, detail]);
   React.useEffect(() => () => geometry.dispose(), [geometry]);
-  React.useEffect(() => () => lunarMap.dispose(), [lunarMap]);
+  React.useEffect(() => () => detail.dispose(), [detail]);
   return (
     <group name="lunar-arrival">
       <mesh ref={ground} name="lunar-ground" geometry={geometry}>
-        <meshStandardMaterial
-          map={lunarMap}
-          color="#85837f"
-          roughness={1}
-          bumpMap={lunarMap}
-          bumpScale={0.65}
+        <shaderMaterial
+          vertexShader={lunarVertex}
+          fragmentShader={lunarFragment}
+          uniforms={uniforms}
         />
       </mesh>
-      <instancedMesh ref={rocks} args={[undefined, undefined, 180]}>
-        <icosahedronGeometry args={[1, 0]} />
-        <meshStandardMaterial color="#545965" roughness={1} />
-      </instancedMesh>
     </group>
   );
 });

@@ -44,8 +44,11 @@ test("fixed lunar geometry writes depth before the nebula draw", () => {
     new URL("../src/components/CelestialBodies.jsx", import.meta.url),
     "utf8",
   ).split("function LunarSurface")[1];
-  assert.equal((bodies.match(/<meshStandardMaterial/g) || []).length, 2);
-  assert.doesNotMatch(bodies, /transparent|depthWrite|getDrawingBufferSize/);
+  assert.equal((bodies.match(/<shaderMaterial/g) || []).length, 1);
+  assert.doesNotMatch(
+    bodies,
+    /meshStandardMaterial|transparent|depthWrite|getDrawingBufferSize/,
+  );
   const scene = readFileSync(
     new URL("../src/components/UniverseScene.jsx", import.meta.url),
     "utf8",

@@ -18,21 +18,13 @@ export function centerFlightInput(input) {
 export const PINCH_GAIN = 0.18;
 const MIN_PINCH_SPAN = 40;
 
-// Vertical touch swipes travel throughout the journey; horizontal swipes look.
-// Two-finger pinch remains an optional travel input, sampled once per frame
-// so two fingers translating together cannot generate alternating zoom impulses.
+// The page scrolls natively, so a vertical touch belongs to the browser and is
+// never read here. Horizontal swipes and mouse drags look around. Two-finger
+// pinch remains an optional travel input, sampled once per frame so two
+// fingers translating together cannot generate alternating zoom impulses.
 export function createFlightGesture(input, getViewport) {
   const pointers = new Map();
   let pinch = null;
-  function wheelPixels(event) {
-    // Read deltaMode before the deltas, since browsers may adapt legacy units.
-    const unit = event.deltaMode === 1
-      ? 18
-      : event.deltaMode === 2
-        ? Math.max(getViewport().height, 320)
-        : 1;
-    return { x: event.deltaX * unit, y: event.deltaY * unit };
-  }
   const span = () => {
     const [a, b] = pointers.values();
     return Math.hypot(a.x - b.x, a.y - b.y);
@@ -108,9 +100,9 @@ export function createFlightGesture(input, getViewport) {
       input.dragged = true;
       pointer.x = event.clientX;
       pointer.y = event.clientY;
-      // Lock the intent for this stroke, including when crossing the opening boundary.
-      // Vertical scrolling needs no layout read and must never change the view.
-      if (pointer.mode === "travel") return { travel: -dy * 0.0006, kind: "travel" };
+      // Lock the intent for this stroke. The browser owns vertical scrolling
+      // (touch-action: pan-y) and cancels the pointer; never change the view.
+      if (pointer.mode === "travel") return null;
       input.lookX = clamp(
         input.lookX - dx * (pointer.gainX ?? 0.055),
         -52,
@@ -151,16 +143,6 @@ export function createFlightGesture(input, getViewport) {
       input.looking = false;
       pinch = null;
       input.travelPitch = 0;
-    },
-    wheelPixels,
-    wheel(event, limit = 180) {
-      const { x: dx, y: dy } = wheelPixels(event);
-      // Small sideways drift on a trackpad should keep driving flight.
-      if (Math.abs(dx) > Math.abs(dy) * 1.2) {
-        input.lookX = clamp(input.lookX - clamp(dx, -limit, limit) * 0.07, -52, 52);
-        return { travel: 0 };
-      }
-      return { travel: -clamp(dy, -limit, limit) * 0.00018 };
     },
   };
 }

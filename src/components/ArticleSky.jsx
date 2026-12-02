@@ -104,7 +104,7 @@ function DepthConnector({ item, registry }) {
 }
 
 const StarLabels=React.memo(function StarLabels({
-  labels,hovered,navigationId,focus,focusing,selected,compact,registry,events,pointerRevealed,
+  labels,hovered,navigationId,focusing,selected,compact,registry,events,pointerRevealed,
 }) {
   return (
     <>
@@ -117,7 +117,7 @@ const StarLabels=React.memo(function StarLabels({
           style={{
             pointerEvents:
               !selected && !focusing && item.leavingAt === null ? "auto" : "none",
-            opacity: selected || item.leavingAt !== null ? 0 : 1 - focus,
+            opacity: selected || focusing || item.leavingAt !== null ? 0 : 1,
             transition: "opacity 0.45s ease",
           }}
         >
@@ -158,7 +158,6 @@ const StarLabels=React.memo(function StarLabels({
           >
             <span>{TOPICS[item.topic].label}{item.starStyle?.invitation && <em className="star-invitation" title={item.starStyle.invitation}>{item.starStyle.invitation === "다시 발견한 기록" ? "다시 발견" : item.starStyle.invitation}</em>}</span>
             <strong>{item.title}</strong>
-            <i aria-hidden="true">↗</i>
           </button>
         </Html>
       ))}
@@ -171,8 +170,8 @@ export default function ArticleSky({
   labelInteraction,
   articles,
   paused,
-  focus = 0,
-  progress,
+  focusing = false,
+  journeyRef,
   selected,
   highlighted,
   onSelect,
@@ -226,8 +225,7 @@ export default function ArticleSky({
   }, [articles]);
   const glow = useMemo(glowTexture, []);
   useEffect(() => () => glow.dispose(), [glow]);
-  const detail = clamp((progress - 0.06) / 0.34);
-  const focusing = focus > 0.05;
+  const cloudRefs = useRef([]);
   const buffers = useMemo(() => {
     const positions = new Float32Array(articles.length * 3);
     const colors = new Float32Array(articles.length * 3);
@@ -259,11 +257,10 @@ export default function ArticleSky({
   );
   useEffect(() => {
     uniforms.uSize.value = size.height * gl.getPixelRatio() * 0.8;
-    uniforms.uDetail.value = detail;
     uniforms.uFocus.value = articles.findIndex(
       (article) => article.id === (selected?.id || hovered || navigation?.id),
     );
-  }, [uniforms, size.height, gl, detail, articles, selected?.id, hovered, navigation?.id]);
+  }, [uniforms, size.height, gl, articles, selected?.id, hovered, navigation?.id]);
   const clouds = useMemo(
     () =>
       Object.entries(TOPICS).flatMap(([topic, info]) => {
@@ -294,8 +291,15 @@ export default function ArticleSky({
   );
 
   useFrame(({ camera }, delta) => {
+    const journey = journeyRef.current;
+    const progress = clamp(journey.distance);
+    const focus = journey.focus;
     const profileStart=profile?.begin(progress > .12 && !selected) ?? null;
     try {
+    const detail = clamp((progress - 0.06) / 0.34);
+    uniforms.uDetail.value = detail;
+    for (const material of cloudRefs.current)
+      if (material) material.opacity = (1 - detail) * 0.22 * (1 - focus);
     for (const record of connectorRefs.current.values()) {
       const writes=updateDepthConnector(record,camera,size,compact,connectorPoint);
       profile?.write(writes);
@@ -316,7 +320,7 @@ export default function ArticleSky({
       frames.current = 0;
       lastStats.current = tick.now;
     }
-    if ((labelInteraction.current.locked || labelInteraction.current.restored) && labelInteraction.current.progress !== progress) {
+    if ((labelInteraction.current.locked || labelInteraction.current.restored) && labelInteraction.current.progress !== journey.target) {
       labelInteraction.current.restored = false;
       labelInteraction.current.locked = false;
       pointerLabel.current = null;
@@ -350,7 +354,7 @@ export default function ArticleSky({
       if (intent !== pointerLabel.current) {
         pointerLabel.current = intent;
         labelInteraction.current.locked = !!intent;
-        labelInteraction.current.progress = progress;
+        labelInteraction.current.progress = journey.target;
         if (intent) setHovered(intent);
       }
     }
@@ -455,7 +459,7 @@ export default function ArticleSky({
       if (id !== pointerLabel.current) labelInteraction.current.restored = false;
       pointerLabel.current = id;
       labelInteraction.current.locked = !!id;
-      labelInteraction.current.progress = events.current.progress;
+      labelInteraction.current.progress = journeyRef.current.target;
       setHovered(id);
     };
     const move = (event) => {
@@ -502,20 +506,20 @@ export default function ArticleSky({
     if (focusing) return;
     pointerLabel.current = item.id;
     labelInteraction.current.locked = true;
-    labelInteraction.current.progress = progress;
+    labelInteraction.current.progress = journeyRef.current.target;
     labelInteraction.current.returnRequested = true;
     labelInteraction.current.restored = false;
     setHovered(item.id);
     onSelect(item);
   };
   events.current = {
-    selected, focusing, progress, onSeek, openLabel,
+    selected, focusing, onSeek, openLabel,
     focusLabel(item,event) {
       if (!event.currentTarget.matches(":focus-visible")) return;
       labelInteraction.current.restored=false;
       keyboardLabel.current=item.id;
       labelInteraction.current.locked=true;
-      labelInteraction.current.progress=progress;
+      labelInteraction.current.progress=journeyRef.current.target;
       setHovered(item.id);
     },
     blurLabel() {
@@ -560,7 +564,7 @@ export default function ArticleSky({
           blending={THREE.NormalBlending}
         />
       </points>
-      {clouds.map((cloud) => (
+      {clouds.map((cloud, index) => (
         <sprite
           key={cloud.id}
           position={cloud.position}
@@ -568,17 +572,18 @@ export default function ArticleSky({
           raycast={ignoreRaycast}
         >
           <spriteMaterial
+            ref={(material) => { cloudRefs.current[index] = material; }}
             map={glow}
             color={cloud.color}
             transparent
-            opacity={(1 - detail) * 0.22 * (1 - focus)}
+            opacity={0}
             depthWrite={false}
             blending={THREE.AdditiveBlending}
           />
         </sprite>
       ))}
       <StarLabels labels={labels} hovered={hovered} navigationId={navigation?.id}
-        focus={focus} focusing={focusing} selected={!!selected} compact={compact}
+        focusing={focusing} selected={!!selected} compact={compact}
         registry={connectorRefs} events={events} pointerRevealed={!!pointer.current} />
     </group>
   );
