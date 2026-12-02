@@ -149,16 +149,12 @@ test("startup uses hydration, defers the scene, and prevents a late font/partial
   assert.match(read("src/App.jsx"), /clientReady && !sceneError/);
   assert.match(
     read("src/App.jsx"),
-    /signal >= 1 && sectorId === "home" && !panel/,
+    /const signalFound = home && stage\.found/,
   );
   assert.doesNotMatch(read("src/App.jsx"), /저항 너머|희미한 신호|가까워지고/);
   assert.doesNotMatch(
     read("src/components/SecretSignal.jsx"),
     /onApproach|setInterval|role="meter"|UNIDENTIFIED/,
-  );
-  assert.match(
-    read("src/App.jsx"),
-    /inert=\{focusingEarth \? "" : undefined\}/,
   );
   assert.match(
     read("src/components/UniverseScene.jsx"),
@@ -170,7 +166,7 @@ test("startup uses hydration, defers the scene, and prevents a late font/partial
   );
   assert.match(read("src/App.jsx"), /if \(!locationReady\) return/);
   assert.match(read("src/App.jsx"), /if \(!loadedArticle\?\.bodyUrl\) return/);
-  assert.match(read("src/index.css"), /font-display: optional/);
+  assert.match(read("src/index.css"), /font-display: swap/);
   assert.match(read("src/index.css"), /\.universe-canvas \{[^}]*opacity: 0/s);
   assert.match(
     read("src/index.css"),

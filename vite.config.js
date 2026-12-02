@@ -40,7 +40,7 @@ export default defineConfig({
         }
 
         return deps.filter((dependency) => {
-          return !/(UniverseScene|WordCloud|three-|troika-three-text)/.test(
+          return !/(UniverseScene|three-)/.test(
             dependency,
           );
         });

@@ -39,35 +39,20 @@ test("a horizontal mobile swipe changes the view without advancing the flight", 
   assert.equal(input.dragged, true);
 });
 
-test("vertical touch scrolls before, during and after the opening without reading layout", () => {
+test("a vertical touch is left to the browser: it never travels, looks or reads layout", () => {
   let reads = 0;
   const input = createFlightInput();
   const gesture = createFlightGesture(input, () => { reads++; return { width: 390, height: 844 }; });
-  for (const opening of [true, false, false]) {
-    input.opening = opening;
+  for (let stroke = 0; stroke < 3; stroke++) {
     gesture.start(touch(180, 520));
-    assert.ok(gesture.move(touch(185, 330)).travel > 0);
-    input.opening = false;
-    assert.ok(gesture.move(touch(260, 400)).travel < 0, "vertical intent survives lateral drift and opening completion");
+    assert.equal(gesture.move(touch(185, 330)), null);
+    assert.equal(gesture.move(touch(260, 400)), null, "vertical intent survives lateral drift");
     gesture.end(touch(260, 400));
   }
   assert.equal(input.lookX, 0);
   assert.equal(input.lookY, 0);
-  assert.equal(reads, 0);
-});
-
-test("repeated swipes keep scrolling in both directions after each finger reset", () => {
-  const { input, gesture } = setup();
-  for (let stroke = 0; stroke < 20; stroke++) {
-    gesture.start(touch(180, 500));
-    assert.equal(gesture.move(touch(180, 200)).travel, 0.18);
-    gesture.end(touch(180, 200));
-    gesture.start(touch(180, 200));
-    assert.equal(gesture.move(touch(180, 500)).travel, -0.18);
-    gesture.end(touch(180, 500));
-  }
   assert.equal(input.travelPitch, 0);
-  assert.equal(input.lookY, 0);
+  assert.equal(reads, 0);
 });
 
 test("horizontal intent stays locked despite vertical drift and mouse drag retains both view axes", () => {
@@ -103,17 +88,6 @@ test("pinch ratio gain is equal across orientation, phones and event rates", () 
   }
   for (const total of samples)
     assert.ok(Math.abs(total - Math.log(2) * PINCH_GAIN) < 1e-10);
-});
-
-test("a wheel notch and the same pixels split into trackpad events request the same distance", () => {
-  const { gesture } = setup();
-  const sample = (deltaY) =>
-    gesture.wheel({ deltaX: 0, deltaY, deltaMode: 0 }).travel;
-  assert.ok(Math.abs(sample(120) - 12 * sample(10)) < 1e-10);
-  assert.equal(
-    sample(54),
-    gesture.wheel({ deltaX: 0, deltaY: 3, deltaMode: 1 }).travel,
-  );
 });
 
 test("small taps remain clickable while gradual drags accumulate beyond the threshold", () => {
@@ -229,18 +203,12 @@ test("tiny spans, initial jitter and extreme pinch samples cannot cause runaway 
   assert.equal(gesture.flush().travel, 0);
 });
 
-test("desktop dragging still moves both look axes and trackpad sideways scroll pans", () => {
+test("desktop dragging still moves both look axes and has no wheel handler", () => {
   const { input, gesture } = setup();
   gesture.start(touch(100, 100, { pointerType: "mouse" }));
   assert.equal(gesture.move(touch(200, 180)).travel, 0);
   assert.ok(input.lookX < 0 && input.lookY > 0);
-  const before = input.lookX;
-  assert.equal(
-    gesture.wheel({ deltaX: 120, deltaY: 4, deltaMode: 0 }).travel,
-    0,
-  );
-  assert.ok(input.lookX < before);
-  assert.ok(gesture.wheel({ deltaX: 3, deltaY: 60, deltaMode: 0 }).travel < 0);
+  assert.equal(gesture.wheel, undefined, "the wheel belongs to native scrolling");
 });
 
 test("look bounds and centering work even before leaving the Moon", () => {

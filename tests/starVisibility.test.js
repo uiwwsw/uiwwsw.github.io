@@ -217,7 +217,7 @@ test("the ordinary Moon–Earth route exposes real titles without requiring side
 test("the native slider has large input/thumb targets without changing pinch or keyboard access", () => {
   const css = read("src/index.css");
   const app = read("src/App.jsx");
-  assert.match(css, /\.flight-slider input \{[^}]*height: 52px/s);
+  assert.match(css, /\.flight-slider input \{[^}]*height: 44px/s);
   assert.match(css, /\.flight-slider \{[^}]*--flight-thumb-size: 44px/s);
   for (const pseudo of ["webkit-slider-thumb", "moz-range-thumb"])
     assert.match(
@@ -251,7 +251,7 @@ test("slider rail and endpoint markers share native thumb travel inside the full
   assert.match(track, /left: var\(--flight-thumb-radius\)/);
   assert.match(track, /right: var\(--flight-thumb-radius\)/);
   assert.match(track, /pointer-events: none/);
-  assert.match(track, /var\(--flight-progress\)/);
+  assert.match(track, /var\(--flight\)/, "the rail fills from the scroll position");
   const input = block(".flight-slider input");
   for (const property of [
     "width: 100%",
@@ -270,11 +270,9 @@ test("slider rail and endpoint markers share native thumb travel inside the full
       block(`.flight-slider input::-${pseudo}`),
       /background: transparent/,
     );
-  assert.match(block(".flight-slider-track .origin-dot"), /left: 0/);
-  assert.match(block(".flight-slider-track > svg"), /right: 0/);
   assert.match(
     app,
-    /className="flight-slider-track" aria-hidden="true">\s*<span className="origin-dot" \/>\s*<Icon name="star" size=\{13\} \/>\s*<\/span>\s*<input/,
+    /className="flight-slider-track" aria-hidden="true" \/>\s*<input/,
   );
   // Keep range behavior native: screen readers, Home/End and step increments
   // use the same input; no competing pointer-to-percentage implementation.

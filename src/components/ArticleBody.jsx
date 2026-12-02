@@ -47,7 +47,7 @@ function ArticleImage({ block, number, title, articleLink }) {
               </button>
             )}
             <a href={articleLink} target="_blank" rel="noreferrer">
-              벨로그에서 보기 ↗
+              벨로그에서 보기
             </a>
           </div>
         </div>
@@ -58,7 +58,7 @@ function ArticleImage({ block, number, title, articleLink }) {
         </span>
         {src && status !== "error" && (
           <a href={src} target="_blank" rel="noreferrer">
-            크게 보기 ↗
+            크게 보기
           </a>
         )}
       </figcaption>

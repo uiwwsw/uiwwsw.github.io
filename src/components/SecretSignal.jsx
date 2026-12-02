@@ -11,10 +11,6 @@ export default function SecretSignal({ strength, onLeave, quiet }) {
       aria-labelledby="secret-signal-title"
       data-flight-control=""
     >
-      <div className="secret-signal-top">
-        <span className="eyebrow">A SIGNAL FROM HOME</span>
-        <span className="secret-signal-id">SECRET 001 / FOUND</span>
-      </div>
       <h2 id="secret-signal-title">여기까지 와 주셨네요.</h2>
       <p className="secret-signal-message">
         수많은 별을 지나 도착한 곳은,
@@ -25,23 +21,20 @@ export default function SecretSignal({ strength, onLeave, quiet }) {
         <a href="https://github.com/uiwwsw" target="_blank" rel="noreferrer">
           <Icon name="github" size={22} />
           <span>
-            <small>CODE · 코드를 만드는 곳</small>
+            <small>코드를 만드는 곳</small>
             <strong>github.com/uiwwsw</strong>
           </span>
-          <Icon name="external" size={17} />
         </a>
         <a href="https://velog.io/@uiwwsw/posts" target="_blank" rel="noreferrer">
           <Icon name="list" size={22} />
           <span>
-            <small>WORDS · 생각을 남기는 곳</small>
+            <small>생각을 남기는 곳</small>
             <strong>velog.io/@uiwwsw</strong>
           </span>
-          <Icon name="external" size={17} />
         </a>
       </div>
       <button className="secret-signal-action" onClick={onLeave}>
-        다시 별들 사이로
-        <Icon name="arrow" size={16} />
+        별들 사이로 돌아가기
       </button>
     </section>
   );

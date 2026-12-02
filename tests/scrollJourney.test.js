@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PerspectiveCamera } from 'three';
 import { createWorldAssembly, scrubWorldAssembly } from '../src/utils/worldAssembly.js';
-import { createFlightGesture, createFlightInput, elasticLook, relaxFlightLook } from '../src/utils/flightInput.js';
+import { createFlightInput, elasticLook, relaxFlightLook } from '../src/utils/flightInput.js';
 import { corridorStars } from '../src/utils/flightCorridor.js';
 import { flightPose } from '../src/utils/observatory.js';
 import { createStarProjector } from '../src/utils/starVisibility.js';
@@ -21,12 +21,8 @@ test('opening scrubs in both directions even after completion, and holds without
   assert.deepEqual([state.earth, state.ground], [1, 1]);
 });
 
-test('wheel up advances, down retreats; elastic look stays narrow and settles at its edge', () => {
+test('elastic look stays narrow and settles at its edge', () => {
   const input = createFlightInput();
-  const gesture = createFlightGesture(input, () => ({width: 390, height: 844}));
-  const forward = gesture.wheel({deltaX: 0, deltaY: -120, deltaMode: 0}).travel;
-  assert.ok(forward > 0);
-  assert.equal(gesture.wheel({deltaX: 0, deltaY: 120, deltaMode: 0}).travel, -forward);
   input.lookX = 52;
   input.lookY = -32;
   assert.ok(elasticLook(input.lookX, 9) < 11);

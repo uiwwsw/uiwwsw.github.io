@@ -1,6 +1,5 @@
 export const SCENE_TEXTURES = {
   day: "/textures/earth-day.jpg",
-  moon: "/textures/moon.jpg",
   night: "/textures/earth-night.jpg",
   clouds: "/textures/earth-surface.jpg",
 };

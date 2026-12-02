@@ -5,7 +5,7 @@ import { corridorStars } from '../src/utils/flightCorridor.js';
 import { flightPose } from '../src/utils/observatory.js';
 import { createStarProjector } from '../src/utils/starVisibility.js';
 import { packStarLabels } from '../src/utils/starSelection.js';
-import { resolveReadingBand, bandProgress, readingGrid, navigationSample } from '../src/utils/depthBands.js';
+import { resolveReadingBand, bandProgress, readingGrid } from '../src/utils/depthBands.js';
 
 const articles=Array.from({length:62},(_,i)=>({id:String(i),topic:'essay'}));
 const overlaps=(a,b)=>a.x<b.x+b.width && a.x+a.width>b.x && a.y<b.y+b.height && a.y+a.height>b.y;
@@ -41,19 +41,6 @@ test('band boundaries resist small scroll reversals but allow direct distant jum
   assert.equal(resolveReadingBand(middle-step*.1,count,5),5);
   assert.equal(resolveReadingBand(bandProgress(17,count),count,4),17);
   assert.equal(resolveReadingBand(0,1,0),0);
-});
-test('navigation moves continuously in either direction, reaches the exact reading depth and never overshoots',()=>{
-  for(const [start,target] of [[.16,.92],[.9,.22]]){
-    let previous=start;
-    for(let t=0;t<=1800;t+=16){
-      const next=navigationSample(start,target,t,1500);
-      assert.ok(next>=Math.min(start,target) && next<=Math.max(start,target));
-      assert.ok(Math.abs(next-previous)<.02);
-      assert.ok((next-previous)*(target-start)>=-1e-12);
-      previous=next;
-    }
-    assert.equal(navigationSample(start,target,1500,1500),target);
-  }
 });
 test('current-band stars stay discoverable throughout forward and reverse boundary crossings',()=>{
   for(const [width,height] of [[320,568],[390,844],[844,390],[1200,754]]){

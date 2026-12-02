@@ -119,15 +119,6 @@ export function Panel({ name, title, onClose, children, className = "" }) {
     >
       <div className="panel-shell">
         <div className="panel-top">
-          <span className="eyebrow">
-            {name === "archive"
-              ? "THE STAR ARCHIVE"
-              : name === "article"
-                ? "A SIGNAL FROM MY UNIVERSE"
-                : name === "nearby"
-                  ? "NEARBY SIGNALS"
-                  : "THE PERSON BEHIND THE STARS"}
-          </span>
           <button className="icon-button" onClick={onClose} aria-label="닫기">
             <Icon name="close" />
           </button>
@@ -181,7 +172,7 @@ export function AudioToggle() {
   }
   return (
     <button
-      className={`sound-button ${active ? "is-on" : ""}`}
+      className={`icon-button sound-button ${active ? "is-on" : ""}`}
       onClick={toggle}
       aria-pressed={active}
       disabled={unavailable}
@@ -195,7 +186,7 @@ export function AudioToggle() {
     >
       <Icon name={active ? "sound" : "muted"} size={16} />
       <span>
-        {unavailable ? "소리 지원 안 됨" : active ? "SOUND ON" : "SOUND OFF"}
+        {unavailable ? "소리 지원 안 됨" : active ? "소리 켜짐" : "소리 꺼짐"}
       </span>
     </button>
   );

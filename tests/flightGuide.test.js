@@ -100,8 +100,8 @@ test("App uses pointer capability and actual touch, dismisses on exploration and
   assert.match(app, /useMedia\("\(pointer: coarse\)"\)/);
   assert.match(app, /onPointerDownCapture/);
   assert.match(app, /setGuidePointer\(event.pointerType\)/);
-  assert.match(app, /touchControls \? "위로 쓸어 달과 지구를 만나세요"/);
-  assert.match(app, /focusingEarth: signal > 0/);
+  assert.match(app, /touchControls \? "화면을 위로 밀어 내려가 보세요" : "아래로 스크롤해 보세요"/);
+  assert.match(app, /focusingEarth: stage\.approaching/);
   assert.match(app, /sceneError: sceneError \|\| dataState === "error"/);
   for (const action of [
     "manualInput",
@@ -120,11 +120,11 @@ test("App uses pointer capability and actual touch, dismisses on exploration and
   assert.match(app, /aria-controls="flight-guide"/);
   assert.match(
     app,
-    /aria-describedby=\{\s*guideVisible \? "flight-guide-copy"/,
+    /aria-describedby=\{guideVisible \? "flight-guide-copy"/,
   );
   assert.match(app, /aria-expanded=\{guideVisible\}/);
   assert.match(app, /setGuideRequested\(!guideVisible\)/);
-  assert.match(app, /className="flight-help"\s*data-flight-control/);
+  assert.match(app, /className="icon-button flight-help"\s*data-flight-control/);
 });
 
 function idleFixture() {
@@ -233,8 +233,9 @@ test("explicit help can stop cruise and open as soon as the scene becomes eligib
 test("idle guidance is wired to scene eligibility and deliberate actions without mouse-jitter loops", () => {
   const app = read("src/App.jsx");
   assert.match(app, /useIdleFlightGuide\(/);
-  assert.match(app, /!cruising\s*&&\s*signal === 0,\s*progress < 0\.12,/);
+  assert.match(app, /!stage\.approaching,\s*!stage\.exploring,/);
   assert.match(app, /onWheelCapture/);
+  assert.doesNotMatch(app, /deltaY|addEventListener\("wheel"/, "the wheel only dismisses guidance; scrolling is native");
   assert.match(app, /onKeyDownCapture/);
   assert.match(app, /exploring=\{exploring\}/);
   const hook = read("src/hooks/useIdleFlightGuide.js");

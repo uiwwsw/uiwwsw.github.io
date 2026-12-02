@@ -104,12 +104,12 @@ test("shader/render errors fail once and never expose an incomplete frame", asyn
   }
 });
 
-test("only day and Moon maps are critical; optional cloud/night maps cannot gate reveal", () => {
+test("only the day map is critical; optional cloud/night maps cannot gate reveal", () => {
   const read = (path) =>
     readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
   const html = read("src/index.html");
-  for (const name of ["day", "moon"])
-    assert.ok(html.includes(SCENE_TEXTURES[name]));
+  assert.ok(html.includes(SCENE_TEXTURES.day));
+  assert.equal(SCENE_TEXTURES.moon, undefined, "the Moon is drawn, not downloaded");
   for (const name of ["night", "clouds"])
     assert.ok(!html.includes(SCENE_TEXTURES[name]));
   const sizes = Object.fromEntries(
@@ -118,18 +118,20 @@ test("only day and Moon maps are critical; optional cloud/night maps cannot gate
       statSync(new URL(`../public${path}`, import.meta.url)).size,
     ]),
   );
-  assert.ok(sizes.day + sizes.moon < 750000);
+  assert.ok(sizes.day < 500000);
   assert.ok(
-    (sizes.day + sizes.moon) / Object.values(sizes).reduce((a, b) => a + b) <
-      0.3,
+    sizes.day / Object.values(sizes).reduce((a, b) => a + b) <
+      0.4,
   );
   const earth = read("src/components/CelestialBodies.jsx");
   assert.match(earth, /const \[day\] = useTexture\(\[SCENE_TEXTURES\.day\]/);
   assert.match(earth, /enhance &&/);
-  assert.match(earth, /<SceneBoundary onError=\{ignoreOptionalTextureError\}>/);
+  assert.match(earth, /createImageBitmap/, "optional maps decode off the main thread");
+  assert.match(earth, /gl\.initTexture\(texture\)/);
+  assert.match(earth, /\.catch\(ignoreOptionalTextureError\)/);
   assert.match(earth, /nightStrength: \{ value: 0 \}/);
   assert.match(earth, /cloudOpacity: \{ value: 0 \}/);
   // Optional uploads wait for completed entry and stay mounted on reversal.
-  assert.match(read("src/App.jsx"), /enhanced \|\| !sceneSettled \|\| !assembled/);
+  assert.match(read("src/App.jsx"), /enhanced \|\| !sceneSettled\) return/);
   assert.match(read("src/App.jsx"), /enhance=\{enhanced\}/);
 });

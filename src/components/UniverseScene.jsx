@@ -12,14 +12,9 @@ import AmbientSpace from "./AmbientSpace.jsx";
 import { advanceAmbientTime } from "../utils/ambientMotion.js";
 import * as THREE from "three";
 import { Earth, LunarSurface } from "./CelestialBodies";
-import {
-  signalFlightPose,
-  earthFocusBlend,
-  earthFocusFov,
-} from "../utils/secretSignal.js";
+import { signalFlightPose, earthFocusFov } from "../utils/secretSignal.js";
 import { flightPose, earthPosition } from "../utils/observatory";
 import { elasticLook, relaxFlightLook } from "../utils/flightInput.js";
-import { createScrollSmoothing, stepScrollSmoothing } from "../utils/scrollSmoothing.js";
 import { corridorStars } from "../utils/flightCorridor.js";
 import { createBackgroundStarData } from "../utils/skyBackdrop.js";
 import { createSceneStartup } from "../utils/sceneStartup.js";
@@ -60,53 +55,78 @@ const starFragment = `
     gl_FragColor = vec4(vColor, (strength + rays) * shimmer * uOpacity);
   }
 `;
-const DeepSky = React.memo(function DeepSky({ paused, focus }) {
+// Sphere UVs back to directions, so the sky is painted once into a texture.
+const skyBake = `
+  varying vec2 vUv;
+  float hash(vec3 p) { p = fract(p * .3183099 + vec3(.1, .2, .3)); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+  float noise(vec3 x) {
+    vec3 p = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
+    return mix(mix(mix(hash(p), hash(p+vec3(1,0,0)), f.x), mix(hash(p+vec3(0,1,0)), hash(p+vec3(1,1,0)), f.x), f.y), mix(mix(hash(p+vec3(0,0,1)), hash(p+vec3(1,0,1)), f.x), mix(hash(p+vec3(0,1,1)), hash(p+vec3(1,1,1)), f.x), f.y), f.z);
+  }
+  float fbm(vec3 p) { float f = 0.; float a = .5; for (int i=0; i<6; i++) { f += noise(p)*a; p = p*2.03+12.3; a *= .5; } return f; }
+  void main() {
+    float phi = vUv.x * 6.2831853, theta = (1. - vUv.y) * 3.14159265;
+    vec3 d = vec3(-cos(phi) * sin(theta), cos(theta), sin(phi) * sin(theta));
+    float cloud = fbm(d * 5. + fbm(d * 2.3) * 1.6);
+    float band = exp(-pow((d.y - d.x * .45 - .1 + cloud * .12) * 4.2, 2.));
+    float lanes = smoothstep(.34, .78, fbm(d * 13. + cloud * 3.5));
+    float glow = band * (.35 + lanes * .9);
+    vec3 tint = mix(vec3(.05, .085, .15), vec3(.15, .105, .1), smoothstep(.35, .7, cloud));
+    gl_FragColor = vec4(tint * glow * .95, 1.);
+  }
+`;
+const DeepSky = React.memo(function DeepSky({ journeyRef, compact }) {
+  const { gl } = useThree();
+  // The nebula barely moved, yet cost dozens of noise lookups for every pixel
+  // of every frame. Bake it once; each frame is then a single texture read.
+  const map = useMemo(() => {
+    const target = new THREE.WebGLRenderTarget(compact ? 1024 : 2048, compact ? 512 : 1024, {
+      depthBuffer: false,
+      generateMipmaps: true,
+      minFilter: THREE.LinearMipmapLinearFilter,
+      magFilter: THREE.LinearFilter,
+      wrapS: THREE.RepeatWrapping,
+    });
+    const material = new THREE.ShaderMaterial({
+      vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }`,
+      fragmentShader: skyBake,
+      depthTest: false,
+      depthWrite: false,
+    });
+    const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material);
+    quad.frustumCulled = false;
+    const previous = gl.getRenderTarget();
+    gl.setRenderTarget(target);
+    gl.render(quad, new THREE.Camera());
+    gl.setRenderTarget(previous);
+    quad.geometry.dispose();
+    material.dispose();
+    return target;
+  }, [gl, compact]);
+  useEffect(() => () => map.dispose(), [map]);
   const uniforms = useMemo(
-    () => ({ uTime: { value: 0 }, uFocus: { value: 0 } }),
-    [],
+    () => ({ uSky: { value: map.texture }, uFocus: { value: 0 } }),
+    [map],
   );
-  useFrame((_, delta) => {
-    uniforms.uFocus.value = focus;
-    uniforms.uTime.value = advanceAmbientTime(
-      uniforms.uTime.value,
-      delta,
-      paused,
-    );
+  useFrame(() => {
+    uniforms.uFocus.value = journeyRef.current.focus;
   });
   return (
     // Render the opaque sky after the planet and terrain so depth testing can
-    // reject their pixels before evaluating the full-screen nebula shader.
+    // reject their pixels first.
     <mesh renderOrder={10}>
-      <sphereGeometry args={[480, 32, 20]} />
+      <sphereGeometry args={[480, 48, 32]} />
       <shaderMaterial
         uniforms={uniforms}
         side={THREE.BackSide}
         depthWrite={false}
-        vertexShader={`
-      varying vec3 vDirection;
-      void main() { vDirection = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
-    `}
+        vertexShader={`varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`}
         fragmentShader={`
-      varying vec3 vDirection;
-      uniform float uTime;
-      uniform float uFocus;
-      float hash(vec3 p) { p = fract(p * .3183099 + vec3(.1, .2, .3)); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
-      float noise(vec3 x) {
-        vec3 p = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
-        return mix(mix(mix(hash(p), hash(p+vec3(1,0,0)), f.x), mix(hash(p+vec3(0,1,0)), hash(p+vec3(1,1,0)), f.x), f.y), mix(mix(hash(p+vec3(0,0,1)), hash(p+vec3(1,0,1)), f.x), mix(hash(p+vec3(0,1,1)), hash(p+vec3(1,1,1)), f.x), f.y), f.z);
-      }
-      float fbm(vec3 p) { float f = 0.; float a = .5; for (int i=0; i<4; i++) { f += noise(p)*a; p = p*2.03+12.3; a *= .5; } return f; }
-      void main() {
-        vec3 d = normalize(vDirection);
-        vec3 flow = vec3(sin(uTime * .027) * .7, uTime * .016, (cos(uTime * .021) - 1.) * .5);
-        float cloud = fbm(d * 7. + flow);
-        float band = exp(-pow((d.y - d.x * .45 - .1 + cloud * .1) * 5., 2.));
-        float dust = smoothstep(.29, .76, fbm(d * 16. + cloud * 4. - flow * .48)) * band;
-        float breath = .86 + .14 * sin(uTime * .15 + cloud * 5.);
-        vec3 color = vec3(.0118, .0235, .047) + mix(vec3(.052,.09,.15), vec3(.14,.098,.11), cloud) * dust * breath;
-        gl_FragColor = vec4(mix(color, vec3(.003, .007, .014), uFocus * .94), 1.);
-      }
-    `}
+          varying vec2 vUv;
+          uniform sampler2D uSky;
+          uniform float uFocus;
+          void main() { gl_FragColor = vec4(texture2D(uSky, vUv).rgb * (1. - uFocus * .94), 1.); }
+        `}
       />
     </mesh>
   );
@@ -114,7 +134,7 @@ const DeepSky = React.memo(function DeepSky({ paused, focus }) {
 const BackgroundStars = React.memo(function BackgroundStars({
   paused,
   compact,
-  focus,
+  journeyRef,
   visitSeed,
 }) {
   const { gl } = useThree();
@@ -122,7 +142,7 @@ const BackgroundStars = React.memo(function BackgroundStars({
     () => ({
       uTime: { value: 0 },
       uOpacity: { value: 1 },
-      uPixelRatio: { value: Math.min(gl.getPixelRatio(), 1.6) },
+      uPixelRatio: { value: Math.min(gl.getPixelRatio(), 2) },
     }),
     [gl],
   );
@@ -131,7 +151,7 @@ const BackgroundStars = React.memo(function BackgroundStars({
     [compact, visitSeed],
   );
   useFrame((_, delta) => {
-    uniforms.uOpacity.value = 1 - focus;
+    uniforms.uOpacity.value = 1 - journeyRef.current.focus;
     uniforms.uTime.value = advanceAmbientTime(
       uniforms.uTime.value,
       delta,
@@ -178,45 +198,49 @@ const BackgroundStars = React.memo(function BackgroundStars({
     </points>
   );
 });
+// Sample the page scroll once, before anything reads the journey this frame.
+function JourneyDriver({ journeyRef, step }) {
+  useLayoutEffect(() => {
+    const journey = journeyRef.current;
+    journey.sceneDriven = true;
+    return () => {
+      journey.sceneDriven = false;
+    };
+  }, [journeyRef]);
+  useFrame((_, delta) => {
+    step(Math.min(delta, 0.05));
+  }, -3);
+  return null;
+}
 function WorldAssembly({
   assemblyRef,
+  journeyRef,
   ready,
   visible,
   skip,
-  progress,
-  entry,
-  onComplete,
   onOpeningFrame,
   compact,
 }) {
-  const reported = useRef(false);
-  const scrub = useRef(createScrollSmoothing());
   const layout = useMemo(() => worldAssemblyLayout(compact), [compact]);
   useLayoutEffect(() => {
     assemblyRef.current.layout = layout;
   }, [assemblyRef, layout]);
-  useFrame((_, delta) => {
-    if (ready && visible) {
-      const target = skip || progress > 0 ? 1 : entry;
-      const value = stepScrollSmoothing(scrub.current, target, delta, skip);
-      const assembly = assemblyRef.current;
-      if (assembly.phase === "waiting" || value !== assembly.departure.progress) {
-        scrubWorldAssembly(assembly, value);
-        onOpeningFrame?.(assembly.departure);
-      }
-    }
-    if (assemblyRef.current.phase !== "done") reported.current = false;
-    if (assemblyRef.current.phase === "done" && !reported.current) {
-      reported.current = true;
-      onComplete?.();
+  useFrame(() => {
+    if (!ready || !visible) return;
+    const journey = journeyRef.current;
+    // The journey is already smoothed; the opening follows it exactly.
+    const value = skip || journey.distance > 0 ? 1 : journey.entry;
+    const assembly = assemblyRef.current;
+    if (assembly.phase === "waiting" || value !== assembly.departure.progress) {
+      scrubWorldAssembly(assembly, value);
+      onOpeningFrame?.(assembly.departure);
     }
   }, -2);
   return null;
 }
 
 function CameraRig({
-  progress,
-  signal,
+  journeyRef,
   selected,
   paused,
   reducedMotion,
@@ -230,16 +254,17 @@ function CameraRig({
   const { camera } = useThree();
   const look = useRef(new THREE.Vector3(...flightPose(0, compact).target));
   const drift = useRef(0);
+  const blend = useRef(0);
   const returnView = useRef(null);
   useLayoutEffect(() => {
     if (selected && labelInteraction.current.returnRequested && !returnView.current) {
       returnView.current = {
         position: camera.position.clone(), quaternion: camera.quaternion.clone(),
-        look: look.current.clone(), fov: camera.fov, sector: sector.id, progress,
+        look: look.current.clone(), fov: camera.fov, sector: sector.id, progress: journeyRef.current.target,
       };
     } else if (!selected && returnView.current) {
       const saved = returnView.current;
-      if (saved.sector === sector.id && saved.progress === progress) {
+      if (saved.sector === sector.id && saved.progress === journeyRef.current.target) {
         camera.position.copy(saved.position);
         camera.quaternion.copy(saved.quaternion);
         look.current.copy(saved.look);
@@ -261,10 +286,9 @@ function CameraRig({
   const targetPosition = useMemo(() => new THREE.Vector3(), []);
   const targetLook = useMemo(() => new THREE.Vector3(), []);
   const origin = useMemo(() => new THREE.Vector3(...sector.origin), [sector]);
-  const flight = useMemo(() => flightPose(progress, compact), [progress, compact]);
   useLayoutEffect(() => {
     // Warp between distant regions; never fly through Earth to reach a sector.
-    const pose = flightPose(progress, compact);
+    const pose = flightPose(journeyRef.current.distance, compact);
     camera.position.set(
       ...pose.position.map((value, i) => value + sector.origin[i]),
     );
@@ -283,12 +307,17 @@ function CameraRig({
       dt,
       paused || assemblyRef.current.phase !== "done",
     );
-    const focus = earthFocusBlend(signal);
-    const opening = (progress === 0 || assemblyRef.current.departure.progress < 1) && !selected && !reducedMotion && sector.id === "home";
-    let pose = flight;
+    const journey = journeyRef.current;
+    const progress = Math.min(1, journey.distance);
+    const signal = journey.signal;
+    const focus = journey.focus;
+    const opening = assemblyRef.current.departure.progress < 1 && !selected && sector.id === "home";
+    let pose;
     if (opening) {
       pose = departurePose(assemblyRef.current.departure.progress, compact);
-    } else if (signal > 0) {
+    } else if (signal <= 0) {
+      pose = flightPose(progress, compact);
+    } else {
       pose = signalFlightPose(
         progress,
         signal,
@@ -331,11 +360,14 @@ function CameraRig({
       targetPosition.x += Math.sin(drift.current * 0.14) * 0.28 * (1 - focus);
       targetPosition.y += Math.sin(drift.current * 0.21) * 0.16 * (1 - focus);
     }
-    const travelResponse = opening ? 18 : selected || signal > 0 ? 4.5 : 9;
-    const easing = reducedMotion ? 1 : 1 - Math.exp(-dt * travelResponse);
-    camera.position.lerp(targetPosition, easing);
-    // Looking responds faster than travel so the finger never feels tethered.
-    look.current.lerp(targetLook, reducedMotion ? 1 : 1 - Math.exp(-dt * (opening ? 18 : 13)));
+    // Scroll is smoothed once, upstream. The camera only eases when the mode
+    // itself changes (a star opens or closes), never against the scroll.
+    const settling = selected ? 1 : Math.max(0, blend.current - dt * 1.4);
+    blend.current = settling;
+    const snap = reducedMotion || journey.jumped;
+    const follow = snap ? 1 : 1 - Math.exp(-dt * (settling > 0 ? 4.5 : 30));
+    camera.position.lerp(targetPosition, follow);
+    look.current.lerp(targetLook, snap ? 1 : 1 - Math.exp(-dt * (settling > 0 ? 4.5 : 16)));
     camera.lookAt(look.current);
     camera.updateMatrixWorld();
     // Earth/lunar transforms run at -1; labels and picking run at 0.
@@ -351,7 +383,8 @@ function SceneReady({ assetsReady }) {
   }, [assetsReady]);
   return null;
 }
-function SceneRender({ assetsReady, onReady, onError, limitDraws }) {
+function SceneRender({ assetsReady, onReady, onError, limitDraws, journeyRef, inputRef }) {
+  const idle = useRef(0);
   const { gl, scene, camera } = useThree();
   const startup = useRef();
   const elapsed = useRef(0);
@@ -368,7 +401,12 @@ function SceneRender({ assetsReady, onReady, onError, limitDraws }) {
   // Positive priority owns the render, after camera/uniform updates. Do not
   // force pending GPU programs to draw while compileAsync is still warming.
   useFrame((_, delta) => {
-    if (limitDraws) {
+    // Twinkle and drift are slow: once the traveller has been still for a
+    // moment, half the frames are enough and the GPU can rest.
+    const journey = journeyRef.current;
+    const moving = Math.abs(journey.target - journey.screens) > 0.0005 || inputRef.current.looking;
+    idle.current = moving ? 0 : idle.current + delta;
+    if (limitDraws || idle.current > 1.5) {
       const interval = 1 / 30;
       elapsed.current += delta;
       if (elapsed.current < interval) return;
@@ -389,11 +427,11 @@ function ArticleRoute({ articles, sector, compact, visitSeed, ...props }) {
   return <ArticleSky {...props} articles={route} sector={sector} compact={compact} />;
 }
 export default function UniverseScene({
-  entry = 0,
+  journeyRef,
+  stepJourney,
+  focusing = false,
   visitSeed = 0,
   articles,
-  progress,
-  signal,
   selected,
   highlighted,
   onSelect,
@@ -404,7 +442,6 @@ export default function UniverseScene({
   compact,
   onReady,
   revealed = false,
-  onAssemblyComplete,
   onOpeningFrame,
   skipAssembly = false,
   enhance = false,
@@ -424,25 +461,27 @@ export default function UniverseScene({
   const planetPositionRef = useRef(
     new THREE.Vector3(...earthPosition(compact)),
   );
-  const focus = earthFocusBlend(signal);
   return (
     <Canvas
       frameloop={visible ? "always" : "never"}
-      style={{ touchAction: "none" }}
+      style={{ touchAction: "pan-y" }}
+      resize={{ scroll: false }}
       camera={{
         position: flightPose(0, compact).position,
         fov: compact ? 58 : 46,
         near: 0.1,
         far: 650,
       }}
-      dpr={compact ? [1, 1.25] : [1, 1.6]}
+      // The sky is baked and the ground is one cheap pass, so phones can
+      // finally render at a sharp density. Dense screens need no MSAA.
+      dpr={[1, 2]}
       gl={{
-        antialias: true,
+        antialias: typeof window !== "undefined" && window.devicePixelRatio < 2,
         alpha: false,
         powerPreference: "high-performance",
       }}
       onCreated={({ gl, camera }) => {
-        gl.setClearColor("#03060c");
+        gl.setClearColor("#000000");
         gl.toneMapping = THREE.ACESFilmicToneMapping;
         gl.toneMappingExposure = 1.1;
         camera.lookAt(...flightPose(0, compact).target);
@@ -456,49 +495,36 @@ export default function UniverseScene({
         );
       }}
     >
+      <JourneyDriver journeyRef={journeyRef} step={stepJourney} />
       <WorldAssembly
         compact={compact}
         assemblyRef={assemblyRef}
+        journeyRef={journeyRef}
         ready={revealed}
-        onComplete={onAssemblyComplete}
         onOpeningFrame={onOpeningFrame}
         visible={visible}
-        skip={
-          reducedMotion ||
-          skipAssembly ||
-          !!selected ||
-          signal > 0 ||
-          sector.id !== "home"
-        }
-        progress={progress}
-        entry={entry}
-      />
-      <ambientLight intensity={0.12} color="#8a9fca" />
-      <directionalLight
-        position={[-40, 45, 20]}
-        intensity={2.8}
-        color="#e2e8f4"
+        skip={skipAssembly || !!selected || sector.id !== "home"}
       />
       <group position={sector.origin}>
-        <DeepSky paused={paused || !revealed} focus={focus} />
+        <DeepSky compact={compact} journeyRef={journeyRef} />
         <BackgroundStars
           visitSeed={visitSeed}
           paused={paused || !revealed}
           compact={compact}
-          focus={focus}
+          journeyRef={journeyRef}
         />
       </group>
       <AmbientSpace
         visitSeed={visitSeed}
         paused={paused || !revealed}
         compact={compact}
-        focus={focus}
+        journeyRef={journeyRef}
         diagnostics={diagnostics}
         onDiagnostics={onAmbientDiagnostics}
       />
       <Suspense fallback={null}>
         <Earth
-          signal={signal}
+          journeyRef={journeyRef}
           assemblyRef={assemblyRef}
           planetPositionRef={planetPositionRef}
           paused={paused}
@@ -522,9 +548,9 @@ export default function UniverseScene({
         assemblyRef={assemblyRef}
         planetPositionRef={planetPositionRef}
         paused={paused}
-        focus={focus}
+        focusing={focusing}
+        journeyRef={journeyRef}
         articles={articles}
-        progress={progress}
         selected={selected}
         highlighted={highlighted}
         onSelect={onSelect}
@@ -540,8 +566,7 @@ export default function UniverseScene({
         assemblyRef={assemblyRef}
         earthFocusRef={earthFocusRef}
         sector={sector}
-        progress={progress}
-        signal={signal}
+        journeyRef={journeyRef}
         selected={selected}
         paused={paused}
         reducedMotion={reducedMotion}
@@ -550,7 +575,9 @@ export default function UniverseScene({
       />
       <SceneRender
         assetsReady={assetsReady}
-        limitDraws={revealed && paused}
+        limitDraws={revealed && (paused || !!selected)}
+        journeyRef={journeyRef}
+        inputRef={inputRef}
         onReady={onReady}
         onError={onError}
       />

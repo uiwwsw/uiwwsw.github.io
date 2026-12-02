@@ -16,7 +16,12 @@ export function updateDepthConnector(record,camera,size,compact,point) {
   if(y!==previous.y){
     line.setAttribute('y1',y);dot.setAttribute('cy',y);writes+=2;previous.y=y;
   }
-  if(x2!==previous.x2){line.setAttribute('x2',x2);writes++;previous.x2=x2;}
+  if(x2!==previous.x2){
+    line.setAttribute('x2',x2);writes++;previous.x2=x2;
+    // The title hangs from the side its star is on, so the leader never
+    // crosses the words it points at.
+    line.ownerSVGElement?.nextElementSibling?.classList.toggle('is-right',x2>0);
+  }
   if(y2!==previous.y2){line.setAttribute('y2',y2);writes++;previous.y2=y2;}
   return writes;
 }

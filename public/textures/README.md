@@ -5,8 +5,7 @@ https://github.com/mrdoob/three.js/tree/dev/examples/textures/planets
 
 - `earth-day.jpg`: `earth_day_4096.jpg`
 - `earth-night.jpg`: `earth_night_4096.jpg`
-- `earth-surface.jpg`: `earth_bump_roughness_clouds_4096.jpg` (R: elevation, G: roughness, B: clouds)
-- `moon.jpg`: `moon_1024.jpg`
+- `earth-surface.jpg`: `earth_bump_roughness_clouds_4096.jpg`, resized to 2048 wide (R: elevation, G: roughness, B: clouds)
 
 Earth textures are by Solar System Scope, resized/merged for the Three.js Earth example, licensed CC BY 4.0:
 https://www.solarsystemscope.com/textures/
@@ -24,6 +23,5 @@ mapping, repeated only at the longitude seam and clamped at the poles. Korea's
 36° N / 128° E center is established by rotating the shared geographic frame,
 not by offsetting or repeating the terrain maps.
 
-The moon asset is distributed in the Three.js example collection under its repository license:
-https://github.com/mrdoob/three.js/blob/dev/LICENSE
+The Moon uses no image: its ground is generated in the browser.
 No game assets are used.
