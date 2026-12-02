@@ -7,7 +7,7 @@ const urlsToCache = [
   "/favicon-moon-v3.svg",
   "/favicon-moon-v3-32.png",
   "/apple-touch-moon-v3.png",
-  "/fonts/SUITE-Variable.woff2",
+  "/fonts/writing-sans-first.woff2",
 ];
 const CACHEABLE_DESTINATIONS = new Set([
   "document",
