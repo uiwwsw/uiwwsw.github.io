@@ -62,7 +62,7 @@ touch events, so it has no number here.
 
 ## Not done
 
-- The Korean variable font is still one 523 KB file and is the largest
-  download before the scene on a slow connection. Subsetting it is the next
-  loading win.
+- Font subsetting was done afterwards: the first screen now preloads a
+  160 KB file instead of 523 KB (see `scripts/subset-font.py`). On emulated 4G
+  that brought bytes before the scene to 964 KB and scene ready to 5.8 s.
 - No physical-device frame-rate measurement.
