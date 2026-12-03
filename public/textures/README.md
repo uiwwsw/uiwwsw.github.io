@@ -4,6 +4,7 @@ Downloaded from the Three.js example asset collection:
 https://github.com/mrdoob/three.js/tree/dev/examples/textures/planets
 
 - `earth-day.jpg`: `earth_day_4096.jpg`
+- `earth-day-2k.webp`: the same map at 2048 wide, for phones
 - `earth-night.jpg`: `earth_night_4096.jpg`
 - `earth-surface.jpg`: `earth_bump_roughness_clouds_4096.jpg`, resized to 2048 wide (R: elevation, G: roughness, B: clouds)
 

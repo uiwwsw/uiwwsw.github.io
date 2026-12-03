@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 import {
   createSceneStartup,
   SCENE_TEXTURES,
+  COMPACT_DAY_TEXTURE,
+  COMPACT_SCENE,
+  dayTexture,
 } from "../src/utils/sceneStartup.js";
 import { readFileSync, statSync } from "node:fs";
 
@@ -109,6 +112,13 @@ test("only the day map is critical; optional cloud/night maps cannot gate reveal
     readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
   const html = read("src/index.html");
   assert.ok(html.includes(SCENE_TEXTURES.day));
+  assert.ok(html.includes(COMPACT_DAY_TEXTURE));
+  assert.ok(html.includes(`media="${COMPACT_SCENE}"`), "each screen preloads only its own map");
+  assert.equal(dayTexture(true), COMPACT_DAY_TEXTURE);
+  assert.equal(dayTexture(false), SCENE_TEXTURES.day);
+  assert.ok(
+    statSync(new URL(`../public${COMPACT_DAY_TEXTURE}`, import.meta.url)).size < 160000,
+  );
   assert.equal(SCENE_TEXTURES.moon, undefined, "the Moon is drawn, not downloaded");
   for (const name of ["night", "clouds"])
     assert.ok(!html.includes(SCENE_TEXTURES[name]));
@@ -124,7 +134,7 @@ test("only the day map is critical; optional cloud/night maps cannot gate reveal
       0.4,
   );
   const earth = read("src/components/CelestialBodies.jsx");
-  assert.match(earth, /const \[day\] = useTexture\(\[SCENE_TEXTURES\.day\]/);
+  assert.match(earth, /const \[day\] = useTexture\(\[dayUrl\]/);
   assert.match(earth, /enhance &&/);
   assert.match(earth, /createImageBitmap/, "optional maps decode off the main thread");
   assert.match(earth, /gl\.initTexture\(texture\)/);

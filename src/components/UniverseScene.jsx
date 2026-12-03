@@ -13,7 +13,7 @@ import { advanceAmbientTime } from "../utils/ambientMotion.js";
 import * as THREE from "three";
 import { Earth, LunarSurface } from "./CelestialBodies";
 import { signalFlightPose, earthFocusFov } from "../utils/secretSignal.js";
-import { flightPose, earthPosition } from "../utils/observatory";
+import { clamp, flightPose, earthPosition } from "../utils/observatory";
 import { elasticLook, relaxFlightLook } from "../utils/flightInput.js";
 import { corridorStars } from "../utils/flightCorridor.js";
 import { createBackgroundStarData } from "../utils/skyBackdrop.js";
@@ -325,7 +325,12 @@ function CameraRig({
         earthFocusRef.current.lengthSq() > 0.5 ? earthFocusRef.current.toArray() : undefined,
       );
     }
-    const fov = selected ? (compact ? 58 : 46) : earthFocusFov(signal, compact);
+    // The view opens a little while crossing the empty stretch between
+    // stations and closes again on arrival.
+    const rush = reducedMotion || opening || signal > 0
+      ? 0
+      : clamp((Math.abs(journey.velocity) - 0.1) * 16, 0, 6);
+    const fov = selected ? (compact ? 58 : 46) : earthFocusFov(signal, compact) + rush;
     const nextFov = reducedMotion
       ? fov
       : THREE.MathUtils.damp(camera.fov, fov, 4.5, dt);

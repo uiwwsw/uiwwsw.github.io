@@ -1,6 +1,6 @@
 import { updateDepthConnector } from "../utils/depthConnector.js";
 import { createSkyProfile } from "../utils/skyProfile.js";
-import { resolveReadingBand } from "../utils/depthBands.js";
+import { resolveBand } from "../utils/depthBands.js";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { Html } from "@react-three/drei";
@@ -32,7 +32,8 @@ import {
 const ignoreRaycast = () => {};
 const vertex = `
   attribute vec3 aColor; attribute float aVisible; attribute float aIndex;
-  attribute vec4 aStyle; attribute float aAccent;
+  attribute vec4 aStyle; attribute float aAccent; attribute vec2 aReadAt;
+  uniform float uProgress; uniform float uUnit;
   uniform float uSize; uniform float uDetail; uniform float uFocus;
   uniform float uTime;
   uniform float uOpacity;
@@ -49,11 +50,17 @@ const vertex = `
     vFlare = pow(wave, 24.) * (.35 + aAccent * .5);
     float shimmer = .78 + .12 * sin(uTime * .7 + aStyle.y) + vFlare * .35;
     gl_PointSize *= 1. + vFlare * .18;
+    // Stars of a station wait dim, then light up one after another as the
+    // traveller pulls in. The order is fixed, so scrolling back undoes it.
+    float at = aReadAt.x - uUnit * (.78 - .15 * aReadAt.y);
+    float lit = smoothstep(at - uUnit * .1, at, uProgress);
+    float flash = lit * (1. - smoothstep(at, at + uUnit * .3, uProgress));
+    gl_PointSize *= mix(.66, 1., lit) * (1. + flash * .7);
     float nearFade = smoothstep(${STAR_NEAR[0].toFixed(1)}, ${STAR_NEAR[1].toFixed(1)}, -p.z);
     float farFade = 1.0 - smoothstep(${STAR_FAR[0].toFixed(1)}, ${STAR_FAR[1].toFixed(1)}, -p.z);
     vec2 screen = abs(gl_Position.xy / max(.001, gl_Position.w));
     float edgeFade = 1.0 - smoothstep(${STAR_EDGE[0]}, ${STAR_EDGE[1]}, max(screen.x, screen.y));
-    vAlpha = mix(.2, .95, uDetail) * mix(.08, 1.0, aVisible) * shimmer * nearFade * farFade * edgeFade * uOpacity;
+    vAlpha = mix(.2, .95, uDetail) * mix(.24, 1., lit) * (1. + flash * .5) * mix(.08, 1.0, aVisible) * shimmer * nearFade * farFade * edgeFade * uOpacity;
   }
 `;
 const fragment = `
@@ -233,6 +240,7 @@ export default function ArticleSky({
     const indices = new Float32Array(articles.length);
     const styles = new Float32Array(articles.length * 4);
     const accents = new Float32Array(articles.length);
+    const readAt = new Float32Array(articles.length * 2);
     const color = new THREE.Color();
     articles.forEach((article, i) => {
       positions.set(article.position, i * 3);
@@ -242,8 +250,9 @@ export default function ArticleSky({
       const style = article.starStyle;
       styles.set(style ? [style.size, style.phase, style.period, style.shape] : [1, i, 24, 0], i * 4);
       accents[i] = style?.accent || 0;
+      readAt.set([article.readAt ?? 0, article.slotIndex || 0], i * 2);
     });
-    return { positions, colors, visibility, indices, styles, accents };
+    return { positions, colors, visibility, indices, styles, accents, readAt };
   }, [articles, highlighted]);
   const uniforms = useMemo(
     () => ({
@@ -252,6 +261,8 @@ export default function ArticleSky({
       uFocus: { value: -1 },
       uTime: { value: 0 },
       uOpacity: { value: 1 },
+      uProgress: { value: 1 },
+      uUnit: { value: 0.03 },
     }),
     [],
   );
@@ -296,7 +307,7 @@ export default function ArticleSky({
     const focus = journey.focus;
     const profileStart=profile?.begin(progress > .12 && !selected) ?? null;
     try {
-    const detail = clamp((progress - 0.06) / 0.34);
+    const detail = clamp((progress - 0.035) / 0.09);
     uniforms.uDetail.value = detail;
     for (const material of cloudRefs.current)
       if (material) material.opacity = (1 - detail) * 0.22 * (1 - focus);
@@ -328,9 +339,12 @@ export default function ArticleSky({
     }
     // Use the actual camera depth, not its scroll target, during a flight.
     const viewProgress = clamp((32 + sector.origin[2] - camera.position.z) / 160);
-    readingBand.current = resolveReadingBand(viewProgress, articles[0]?.bandCount || 1, readingBand.current);
+    const plan = articles[0]?.plan;
+    readingBand.current = plan ? resolveBand(viewProgress, plan, readingBand.current) : -1;
+    uniforms.uProgress.value = viewProgress;
+    uniforms.uUnit.value = plan?.unit || 0.03;
     if (navigation?.moving) labelInteraction.current.locked = false;
-    const readable = progress > 0.12 && !selected && !focusing;
+    const readable = progress > 0.1 && !selected && !focusing;
     // Reading stars are an overlay, including where the Earth lies behind them.
     // Keep hit testing consistent with the depth-independent point material.
     const { projected, picks } = readable
@@ -537,6 +551,7 @@ export default function ArticleSky({
         <bufferGeometry key={`${sector.id}:${articles.length}`}>
           <bufferAttribute attach="attributes-aStyle" args={[buffers.styles, 4]} />
           <bufferAttribute attach="attributes-aAccent" args={[buffers.accents, 1]} />
+          <bufferAttribute attach="attributes-aReadAt" args={[buffers.readAt, 2]} />
           <bufferAttribute
             attach="attributes-position"
             args={[buffers.positions, 3]}

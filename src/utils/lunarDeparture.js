@@ -15,6 +15,8 @@ export function lunarDeparture(progress) {
     veil: 1 - openingEase(.13, .32, p),
     landing,
     takeoff,
+    // The sun clears the horizon while the camera settles on the surface.
+    dawn: openingEase(.17, .52, p),
     earth: 1 - openingEase(.54, .88, p),
     chrome: openingEase(.88, 1, p),
     cue: 1 - openingEase(.06, .18, p),

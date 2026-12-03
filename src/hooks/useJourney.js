@@ -18,10 +18,10 @@ const maxScroll = () =>
 // Native document scroll is the only timeline. This hook maps it to the
 // journey, publishes a few discrete facts to React, and moves the page for
 // buttons, the slider and star navigation.
-export function useJourney({ bands, opening, signal, reducedMotion }) {
+export function useJourney({ plan, opening, rise, signal, reducedMotion }) {
   const layout = useMemo(
-    () => journeyLayout({ bands, opening, signal }),
-    [bands, opening, signal],
+    () => journeyLayout({ plan, opening, rise, signal }),
+    [plan, opening, rise, signal],
   );
   const ref = useRef(null);
   if (!ref.current) ref.current = createJourney(layout);
@@ -108,7 +108,7 @@ export function useJourney({ bands, opening, signal, reducedMotion }) {
   }, [cancel, place, readTarget]);
   const nudge = useCallback((distance) => {
     const journey = ref.current;
-    window.scrollBy(0, (distance * journey.layout.flight / journey.layout.total) * maxScroll());
+    window.scrollBy(0, (distance * 11 / journey.layout.total) * maxScroll());
   }, []);
 
   // A different track length keeps the traveller where they were.

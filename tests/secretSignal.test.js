@@ -23,7 +23,7 @@ test("the signal stays hidden through the flight and the arrival hold, then foll
   for (const distance of [0, 0.5, 0.99, 1])
     assert.equal(signalStrength(distance), 0);
   assert.equal(signalStrength(SIGNAL_DISTANCE), 1);
-  const layout = journeyLayout({ bands: 20 });
+  const layout = journeyLayout();
   const arrival = layout.opening + layout.flight;
   assert.equal(signalStrength(journeyAt(layout, arrival).distance), 0);
   assert.equal(
@@ -43,13 +43,13 @@ test("the signal stays hidden through the flight and the arrival hold, then foll
 });
 
 test("the signal is reversible and absent where it was not asked for", () => {
-  const layout = journeyLayout({ bands: 20 });
+  const layout = journeyLayout();
   const found = screensAt(layout, { distance: SIGNAL_DISTANCE });
   assert.equal(found, layout.total);
   const back = journeyAt(layout, found - layout.signal / 2).distance;
   assert.ok(signalStrength(back) > 0 && signalStrength(back) < 1);
   assert.ok(signalStrength(journeyAt(layout, found - layout.signal).distance) < 1e-9);
-  const plain = journeyLayout({ bands: 20, signal: false });
+  const plain = journeyLayout({ signal: false });
   assert.equal(plain.signal + plain.arrival, 0);
   assert.equal(journeyAt(plain, plain.total).distance, 1);
 });

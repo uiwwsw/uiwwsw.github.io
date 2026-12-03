@@ -1,0 +1,32 @@
+# Staged journey QA
+
+The scroll used to move the camera at a constant rate from the Moon to the
+Earth. It now plays as six acts in which the camera rests while something in
+the picture changes, then moves on quickly.
+
+| Act | Screens | Camera | What changes |
+| --- | --- | --- | --- |
+| Lunar dawn | 2.3 | settles on the surface | the sun clears the horizon, the ground goes from earthshine to full light |
+| Liftoff | 1.0 | climbs to the route | wordmark and headline hand over |
+| Earthrise | 1.5 | almost still | the Earth goes from a thin crescent to daylight |
+| Stations | 0.85 hop + 2 each (desktop) | fast across the gap, resting on each group of titles | the station is named by its dates, then its stars light up one after another |
+| Approach | 0.9 | closes on the planet | the last titles let go |
+| Night and Seoul | 1.1 + 1.5 | holds, then moves in on Korea | the planet turns to night, city lights and the Seoul light come on |
+
+Stations are consecutive groups of about thirteen articles (65 articles make
+five). On narrow screens a station holds one title per band, so the camera
+drifts evenly through it instead of stopping at each.
+
+## Checks
+
+Headless Chrome on the production build, 1440x900 at 2x and 390x844.
+
+- Full trip by scrolling, desktop: 60 fps, 0 of 1382 frames over 18 ms, no long frames.
+- Touch flicks, phone size: 59.8 fps, 3 of 1016 frames over 18 ms, worst 33 ms.
+- GPU time per frame at 2880x1800: 2.0 to 3.6 ms across logo, Moon, liftoff, stars and Earth.
+- Phone on emulated 4G: 637 KB before the scene (was 964 KB), scene ready in 3.8 s (was 5.8 s). The saving is the 2048-wide day map served to narrow screens (137 KB instead of 473 KB).
+- Skip button, slider, archive, article, about, Esc from the Earth close-up, Home and End behave as before; leaving the close-up returns to the last station.
+- Reduced motion starts in daylight after the opening; without WebGL the reading fallback is unchanged.
+- The three.js chunk was not reduced: deep imports produce the same bundle, the size is the renderer itself.
+
+Not covered: real phones. The numbers above are from an emulated viewport on a desktop GPU.
