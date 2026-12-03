@@ -1,14 +1,14 @@
 import { PerspectiveCamera, Vector3 } from 'three';
 import { flightPose, seededRandom } from './observatory.js';
 import { starSeed, giveStarsPersonality } from './starPersonality.js';
-import { readingGrid, bandProgress } from './depthBands.js';
+import { readingGrid, planStations, bandOfArticle } from './depthBands.js';
 
 // Allocate each depth band's screen rectangles first, then unproject their
 // irregular anchors into real world positions. Labels fit before we fly there.
 export function corridorStars(articles,sector,compact,visitSeed=0,viewport) {
   const {width,height}=viewport || (compact?{width:390,height:844}:{width:1440,height:900});
   const grid=readingGrid(width,height,compact);
-  const count=Math.max(1,Math.ceil(articles.length/grid.capacity));
+  const plan=planStations(articles.length,grid.capacity);
   const camera=new PerspectiveCamera(compact?58:46,width/height,.1,650);
   const direction=new Vector3(), point=new Vector3();
   const origin=sector.origin || [0,0,0];
@@ -16,8 +16,8 @@ export function corridorStars(articles,sector,compact,visitSeed=0,viewport) {
   const cellWidth=(width-outer*2)/grid.cols;
   const cellHeight=(height-grid.top-grid.bottom)/grid.rows;
   return giveStarsPersonality(articles,visitSeed).map((article,index)=>{
-    const bandIndex=Math.floor(index/grid.capacity), slot=index%grid.capacity;
-    const readAt=bandProgress(bandIndex,count);
+    const bandIndex=bandOfArticle(plan,index), band=plan.bands[bandIndex], slot=index-band.first;
+    const readAt=band.center;
     const pose=flightPose(readAt,compact);
     camera.position.set(...pose.position);
     camera.lookAt(...pose.target);
@@ -37,7 +37,7 @@ export function corridorStars(articles,sector,compact,visitSeed=0,viewport) {
     const depth=28+random()*2;
     point.multiplyScalar(depth/point.dot(direction)).add(camera.position);
     return {...article,position:point.toArray().map((v,i)=>v+origin[i]),
-      bandIndex,bandCount:count,readAt,slotIndex:slot,
+      bandIndex,bandCount:plan.bands.length,stationIndex:band.station,plan,readAt,slotIndex:slot,
       labelPlacement:{x,y,offsetX,offsetY}};
   });
 }

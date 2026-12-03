@@ -5,7 +5,7 @@ import { corridorStars } from '../src/utils/flightCorridor.js';
 import { flightPose } from '../src/utils/observatory.js';
 import { createStarProjector } from '../src/utils/starVisibility.js';
 import { packStarLabels } from '../src/utils/starSelection.js';
-import { resolveReadingBand, bandProgress, readingGrid } from '../src/utils/depthBands.js';
+import { resolveBand, planStations, bandOfArticle, readingGrid, READING_START, READING_END } from '../src/utils/depthBands.js';
 
 const articles=Array.from({length:62},(_,i)=>({id:String(i),topic:'essay'}));
 const overlaps=(a,b)=>a.x<b.x+b.width && a.x+a.width>b.x && a.y<b.y+b.height && a.y+a.height>b.y;
@@ -33,14 +33,43 @@ test('every depth band owns a non-overlapping readable layout on PC, mobile and 
     }
   }
 });
-test('band boundaries resist small scroll reversals but allow direct distant jumps',()=>{
-  const count=20, step=(bandProgress(19,count)-bandProgress(0,count))/19;
-  const middle=bandProgress(4,count)+step*.5;
-  for(const delta of [-.1,.1,-.1,.1]) assert.equal(resolveReadingBand(middle+delta*step,count,4),4);
-  assert.equal(resolveReadingBand(middle+step*.2,count,4),5);
-  assert.equal(resolveReadingBand(middle-step*.1,count,5),5);
-  assert.equal(resolveReadingBand(bandProgress(17,count),count,4),17);
-  assert.equal(resolveReadingBand(0,1,0),0);
+test('writing is grouped into stations with open space between them',()=>{
+  const plan=planStations(65,4);
+  assert.equal(plan.stations.length,5);
+  assert.deepEqual(plan.stations.map(s=>s.articles),[13,13,13,13,13]);
+  assert.equal(plan.bands.reduce((n,b)=>n+b.count,0),65);
+  assert.equal(plan.bands[0].center,READING_START);
+  assert.ok(Math.abs(plan.bands.at(-1).center-READING_END)<1e-9);
+  plan.bands.forEach((band,index)=>{
+    assert.ok(band.count>=1 && band.count<=4);
+    if(!index) return;
+    const gap=band.center-plan.bands[index-1].center;
+    // Neighbours inside a station sit one step apart; a new station is far.
+    if(band.station===plan.bands[index-1].station) assert.ok(Math.abs(gap-plan.unit)<1e-9);
+    else assert.ok(gap>plan.unit*3);
+  });
+  for(let i=0;i<65;i++){
+    const band=plan.bands[bandOfArticle(plan,i)];
+    assert.ok(i>=band.first && i<band.first+band.count,`article ${i} is in its band`);
+  }
+  for(const [count,size] of [[1,1],[3,4],[7,2],[40,1],[300,4],[1000,4]]){
+    const p=planStations(count,size);
+    assert.equal(p.bands.reduce((n,b)=>n+b.count,0),count);
+    assert.ok(p.stations.length>=1 && p.stations.length<=6);
+    assert.ok(p.bands.every(b=>Number.isFinite(b.center) && b.center>=READING_START-1e-9 && b.center<=READING_END+1e-9));
+  }
+});
+test('titles hold through small reversals and let go between stations',()=>{
+  const plan=planStations(65,4), step=plan.unit, at=(i)=>plan.bands[i].center;
+  const middle=at(1)+step*.5;
+  for(const delta of [-.1,.1,-.1,.1]) assert.equal(resolveBand(middle+delta*step,plan,1),1);
+  assert.equal(resolveBand(middle+step*.2,plan,1),2);
+  assert.equal(resolveBand(middle-step*.1,plan,2),2);
+  assert.equal(resolveBand(at(17),plan,1),17);
+  const last=plan.stations[0].last;
+  assert.equal(resolveBand((at(last)+at(last+1))/2,plan,last),-1,'no titles in the open stretch');
+  assert.equal(resolveBand(1,plan,plan.bands.length-1),-1,'the last titles let go near the planet');
+  assert.equal(resolveBand(0,plan,null),-1);
 });
 test('current-band stars stay discoverable throughout forward and reverse boundary crossings',()=>{
   for(const [width,height] of [[320,568],[390,844],[844,390],[1200,754]]){
@@ -52,7 +81,7 @@ test('current-band stars stay discoverable throughout forward and reverse bounda
         const p=direction===1?.12+step*.0088:1-step*.0088;
         const pose=flightPose(p,compact);
         camera.position.set(...pose.position);camera.lookAt(...pose.target);camera.updateMatrixWorld();
-        band=resolveReadingBand(p,stars[0].bandCount,band);
+        band=resolveBand(p,stars[0].plan,band);
         for(const star of stars.filter(s=>s.bandIndex===band))
           assert.ok(project(star,camera,width,height),`${width}/${direction}/${p}: ${star.id}`);
       }

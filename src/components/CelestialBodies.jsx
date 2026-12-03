@@ -9,7 +9,7 @@ import {
   geographicSurfacePoint,
 } from "../utils/earthOrientation";
 import { advanceAmbientTime } from "../utils/ambientMotion.js";
-import { SCENE_TEXTURES } from "../utils/sceneStartup.js";
+import { SCENE_TEXTURES, dayTexture } from "../utils/sceneStartup.js";
 import {
   seoulSurfacePoint,
   seoulFocusBlend,
@@ -49,6 +49,7 @@ const planetVertex = `
   }
 `;
 const earthFragment = `
+  uniform vec3 sunDirection;
   uniform sampler2D dayMap;
   uniform sampler2D nightMap;
   uniform float nightStrength;
@@ -60,7 +61,7 @@ const earthFragment = `
   varying vec3 vPosition;
   void main() {
     vec3 n = normalize(vNormal);
-    float light = dot(n, normalize(vec3(-0.95, 0.45, 0.45)));
+    float light = dot(n, sunDirection);
     float day = smoothstep(-0.16, 0.26, light);
     vec3 ground = pow(texture2D(dayMap, vUv).rgb, vec3(2.2));
     vec3 night = pow(texture2D(nightMap, vUv).rgb, vec3(2.2));
@@ -81,6 +82,7 @@ const earthFragment = `
   }
 `;
 const cloudFragment = `
+  uniform vec3 sunDirection;
   ${cloudSampling}
   uniform float cloudOpacity;
   varying vec2 vUv;
@@ -88,7 +90,7 @@ const cloudFragment = `
   varying vec3 vPosition;
   void main() {
     vec3 n = normalize(vNormal);
-    float light = dot(n, normalize(vec3(-0.95, 0.45, 0.45)));
+    float light = dot(n, sunDirection);
     float daylight = smoothstep(-0.18, 0.32, light);
     float facing = max(dot(n, normalize(cameraPosition - vPosition)), 0.0);
     float alpha = cloudDensity(vUv, vec2(0.0)) * cloudOpacity * daylight * smoothstep(0.0, 0.22, facing);
@@ -100,6 +102,7 @@ const cloudFragment = `
   }
 `;
 const atmosphereFragment = `
+  uniform vec3 sunDirection;
   uniform float time;
   varying vec2 vUv;
   varying vec3 vNormal;
@@ -108,7 +111,7 @@ const atmosphereFragment = `
     vec3 n = normalize(vNormal);
     float facing = abs(dot(n, normalize(cameraPosition - vPosition)));
     float rim = pow(1.0 - facing, 4.0);
-    float sunlight = smoothstep(-0.45, 0.7, dot(n, normalize(vec3(-0.95, 0.45, 0.45))));
+    float sunlight = smoothstep(-0.45, 0.7, dot(n, sunDirection));
     float breath = .94 + .06 * sin(time * .19 + n.y * 3.);
     float polarBand = exp(-pow((abs(vUv.y - .5) - .34) * 25., 2.));
     float curtain = pow(.5 + .5 * sin(vUv.x * 65. + time * .23 + sin(vUv.x * 21. - time * .12) * 2.), 3.);
@@ -117,6 +120,14 @@ const atmosphereFragment = `
     #include <colorspace_fragment>
   }
 `;
+// Three places for the sun, as seen from the route: nearly behind the planet
+// (a thin crescent at earthrise), the working daylight, and behind it again on
+// the far side for the night arrival.
+const EARTH_SUN = {
+  crescent: new THREE.Vector3(-0.62, 0.3, -0.72).normalize(),
+  day: new THREE.Vector3(-0.95, 0.45, 0.45).normalize(),
+  night: new THREE.Vector3(0.5, 0.25, -0.83).normalize(),
+};
 const ignoreOptionalTextureError = () => {};
 // Night lights and clouds are optional. They are decoded off the main thread
 // and handed to the GPU only while the traveller is standing still, so they
@@ -199,7 +210,9 @@ export const Earth = React.memo(function Earth({
   );
   const north = useMemo(() => new THREE.Vector3(0, 1, 0), []);
   const seoul = useMemo(seoulSurfacePoint, []);
-  const [day] = useTexture([SCENE_TEXTURES.day], configureEarthTextures);
+  // Chosen once: rotating a phone must not download the planet again.
+  const dayUrl = useRef(dayTexture(compact)).current;
+  const [day] = useTexture([dayUrl], configureEarthTextures);
   const uniforms = useMemo(
     () => ({
       dayMap: { value: day },
@@ -214,6 +227,7 @@ export const Earth = React.memo(function Earth({
       time: { value: 0 },
       signalGlow: { value: 0 },
       seoulDirection: { value: seoul },
+      sunDirection: { value: EARTH_SUN.day.clone() },
     }),
     [day, seoul],
   );
@@ -244,6 +258,15 @@ export const Earth = React.memo(function Earth({
           Math.min(delta, 0.05),
         );
     uniforms.nightStrength.value = detailMix.current;
+    const journey = journeyRef.current;
+    // Without the night map a dark side would be empty, so the planet only
+    // turns to night once its city lights are ready.
+    const night = journey.night * detailMix.current;
+    uniforms.sunDirection.value
+      .copy(EARTH_SUN.crescent)
+      .lerp(EARTH_SUN.day, journey.rise)
+      .lerp(EARTH_SUN.night, night)
+      .normalize();
     uniforms.signalGlow.value = seoulGlowStrength(signal);
     uniforms.cloudOpacity.value = CLOUD_OPACITY * detailMix.current;
     uniforms.cloudShadowStrength.value =
@@ -338,10 +361,14 @@ const lunarVertex = `
 // reach. Two scales of the same detail map hide its repetition.
 const lunarFragment = `
   uniform sampler2D detail;
+  uniform float dawn;
   varying vec3 vWorld;
   varying vec3 vNormal;
   void main() {
-    vec3 sun = normalize(vec3(-0.95, 0.45, 0.45));
+    // Before sunrise the sun sits just under the horizon; it climbs to its
+    // working height as the traveller scrolls.
+    vec3 sun = normalize(vec3(-0.95, mix(-0.07, 0.45, dawn), 0.45));
+    float daylight = smoothstep(0.0, 0.3, dawn);
     vec3 fine = texture2D(detail, vWorld.xz * 0.085).rgb;
     vec3 broad = texture2D(detail, vWorld.zx * 0.019 + 0.37).rgb;
     float range = distance(cameraPosition, vWorld);
@@ -355,7 +382,9 @@ const lunarFragment = `
     float relief = max(dot(normalize(vNormal), sun), 0.0);
     float albedo = mix(0.84, 1.08, broad.b) * mix(0.93, 1.06, fine.b);
     vec3 dust = vec3(0.46, 0.45, 0.43) * albedo;
-    vec3 color = dust * (pow(light, 0.9) * 1.4 * smoothstep(0.0, 0.12, relief + 0.04));
+    vec3 warmth = mix(vec3(1.0, 0.78, 0.6), vec3(1.0), smoothstep(0.25, 0.9, dawn));
+    vec3 color = dust * warmth * (pow(light, 0.9) * 1.4 * smoothstep(0.0, 0.12, relief + 0.04)) * daylight;
+    // Earthshine: the ground is never fully black, only very dark.
     color += dust * vec3(0.012, 0.017, 0.028);
     gl_FragColor = vec4(color, 1.0);
     #include <tonemapping_fragment>
@@ -367,6 +396,7 @@ export const LunarSurface = React.memo(function LunarSurface({ compact, assembly
   const ground = useRef();
   const lastCulling = useRef(null);
   useFrame(() => {
+    uniforms.dawn.value = assemblyRef.current.departure.dawn;
     const cull = assemblyRef.current.phase === "done";
     if (lastCulling.current === cull) return;
     ground.current.frustumCulled = cull;
@@ -402,7 +432,10 @@ export const LunarSurface = React.memo(function LunarSurface({ compact, assembly
     texture.needsUpdate = true;
     return texture;
   }, [compact, gl]);
-  const uniforms = useMemo(() => ({ detail: { value: detail } }), [detail]);
+  const uniforms = useMemo(
+    () => ({ detail: { value: detail }, dawn: { value: 1 } }),
+    [detail],
+  );
   React.useLayoutEffect(() => {
     gl.initTexture(detail);
   }, [gl, detail]);

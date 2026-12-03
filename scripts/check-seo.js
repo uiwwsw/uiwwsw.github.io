@@ -4,7 +4,7 @@ import { load } from "cheerio";
 import { buildCatalog } from "../src/utils/observatory.js";
 import { SITE, articlePath, archivePath, pageSeo } from "../src/utils/seo.js";
 import { PAGE_SIZE } from "./lib/seo-pages.js";
-import { SCENE_TEXTURES } from "../src/utils/sceneStartup.js";
+import { SCENE_TEXTURES, COMPACT_DAY_TEXTURE } from "../src/utils/sceneStartup.js";
 
 const root = new URL("../", import.meta.url);
 const dist = new URL("dist/", root);
@@ -89,7 +89,7 @@ for (const path of expectedPaths) {
       .map((node) => $(node).attr("href"));
     assert.deepEqual(
       new Set(criticalImages),
-      new Set([SCENE_TEXTURES.day]),
+      new Set([SCENE_TEXTURES.day, COMPACT_DAY_TEXTURE]),
     );
     const preloads = $("head link[data-scene-preload]").toArray();
     assert.equal(preloads.length, 2);

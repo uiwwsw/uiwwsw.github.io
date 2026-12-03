@@ -22,7 +22,8 @@ import { createFlightInput, centerFlightInput } from "./utils/flightInput.js";
 import { useFlightInput } from "./hooks/useFlightInput.js";
 import { useJourney } from "./hooks/useJourney.js";
 import { journeyAt } from "./utils/journeyTimeline.js";
-import { readingGrid } from "./utils/depthBands.js";
+import { planStations, readingGrid } from "./utils/depthBands.js";
+import { stationLabel } from "./utils/stationLabel.js";
 import { lunarDeparture } from "./utils/lunarDeparture.js";
 import { useIdleFlightGuide } from "./hooks/useIdleFlightGuide.js";
 import SecretSignal from "./components/SecretSignal";
@@ -124,13 +125,17 @@ export default function App({ initialHome, visitSeed = 0 } = {}) {
   const home = sectorId === "home";
   // The opening is a large vertical camera move: reduced motion starts after it.
   const hasOpening = !sceneError && !reducedMotion && home;
-  const bands = Math.max(1, Math.ceil(
-    (sector.articles.length || initialHome?.articleCount || 1) /
-      readingGrid(viewport.width, viewport.height, compact).capacity,
-  ));
+  const starCount = sector.articles.length || initialHome?.articleCount || 1;
+  const capacity = readingGrid(viewport.width, viewport.height, compact).capacity;
+  const plan = useMemo(() => planStations(starCount, capacity), [starCount, capacity]);
+  const firstStop = plan.bands[0].center;
+  const lastStop = plan.bands[plan.bands.length - 1].center;
   const { journeyRef, layout, stage, step, seek, nudge, cancel: cancelSeek } = useJourney({
-    bands,
+    plan,
     opening: hasOpening,
+    // Daylight crosses the Earth right after liftoff; reduced motion and the
+    // other sectors start with it already lit.
+    rise: hasOpening,
     signal: home && !sceneError,
     reducedMotion: reducedMotion || motionPaused,
   });
@@ -289,8 +294,8 @@ export default function App({ initialHome, visitSeed = 0 } = {}) {
     setSelected(article);
     setPanel("article");
     if (!preserveJourney)
-      pendingSeek.current = { distance: clamp(currentDistance(), 0.35, 1) };
-  }, [currentDistance]);
+      pendingSeek.current = { distance: clamp(currentDistance(), firstStop, 1) };
+  }, [currentDistance, firstStop]);
   const navigateToStar = useCallback((article) => {
     if (!Number.isFinite(article.readAt)) return;
     centerFlightInput(inputRef.current);
@@ -334,8 +339,8 @@ export default function App({ initialHome, visitSeed = 0 } = {}) {
     setSelected(null);
     setPanel(null);
     const current = currentDistance();
-    seek({ distance: current >= 0.98 ? 0.2 : Math.max(current, 0.16) });
-  }, [currentDistance, seek]);
+    seek({ distance: current >= 0.98 ? firstStop : Math.max(current, firstStop) });
+  }, [currentDistance, seek, firstStop]);
   useEffect(() => {
     if (!assembled || !focusFlightAfterOpening.current) return;
     focusFlightAfterOpening.current = false;
@@ -348,7 +353,7 @@ export default function App({ initialHome, visitSeed = 0 } = {}) {
     setGuideRequested(false);
     centerFlightInput(inputRef.current);
     setSectorId(id);
-    pendingSeek.current = { distance: 0.25 };
+    pendingSeek.current = { first: true };
     setSelected(null);
     setTopic("all");
     setQuery("");
@@ -361,7 +366,10 @@ export default function App({ initialHome, visitSeed = 0 } = {}) {
     const target = pendingSeek.current;
     if (!target) return;
     pendingSeek.current = null;
-    seek({ distance: target.distance }, { mode: target.mode || "instant" });
+    seek(
+      { distance: target.first ? firstStop : target.distance },
+      { mode: target.mode || "instant" },
+    );
   });
   const showNearby = useCallback((items) => {
     setGuideRequested(false);
@@ -427,9 +435,9 @@ export default function App({ initialHome, visitSeed = 0 } = {}) {
     setGuideRequested(false);
   }, []);
   const leaveSignal = useCallback(() => {
-    seek({ distance: 0.9 });
+    seek({ distance: lastStop });
     sceneRef.current?.querySelector('input[type="range"]')?.focus({ preventScroll: true });
-  }, [seek]);
+  }, [seek, lastStop]);
   useEffect(() => {
     function keydown(event) {
       if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
@@ -519,6 +527,14 @@ export default function App({ initialHome, visitSeed = 0 } = {}) {
   const phase = !home
     ? sector.label
     : ["달의 고요 속에서", "별과 별 사이를 지나", "조금 더 가까워진 이야기"][stage.zone];
+  // The caption keeps its words while it fades out between stations.
+  const station = useMemo(
+    () => stationLabel(sector.articles, plan.stations[stage.station]),
+    [sector.articles, plan, stage.station],
+  );
+  const lastStation = useRef(null);
+  if (station) lastStation.current = station;
+  const stationShown = lastStation.current;
   const dismissNavigation = () => {
     if (navigation && !navigation.moving) setNavigation(null);
   };
@@ -717,6 +733,17 @@ export default function App({ initialHome, visitSeed = 0 } = {}) {
           </a>
         )}
       </section>
+
+      {!sceneError && stationShown && (
+        <p
+          className="chapter chapter-station"
+          data-shown={station && !panel && !selected ? "" : undefined}
+          aria-hidden="true"
+        >
+          {stationShown.when}
+          <small>{stationShown.count}</small>
+        </p>
+      )}
 
       {home && !sceneError && (
         <p className="chapter chapter-arrival" aria-hidden={!stage.arrived || stage.approaching}>

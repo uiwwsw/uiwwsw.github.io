@@ -3,6 +3,11 @@ export const SCENE_TEXTURES = {
   night: "/textures/earth-night.jpg",
   clouds: "/textures/earth-surface.jpg",
 };
+// Phones draw the planet on far fewer pixels; a quarter-size map is enough.
+export const COMPACT_DAY_TEXTURE = "/textures/earth-day-2k.webp";
+export const COMPACT_SCENE = "(max-width: 760px)";
+export const dayTexture = (compact) =>
+  compact ? COMPACT_DAY_TEXTURE : SCENE_TEXTURES.day;
 
 // Keep shader compilation off the first visible frame. The renderer is not
 // asked to draw pending programs; two successful complete frames precede reveal.
