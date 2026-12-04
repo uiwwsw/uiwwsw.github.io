@@ -1,0 +1,50 @@
+// One scroll gesture travels no further than the next gate, however hard it
+// is thrown. The page position is free again once the scrolling has stopped.
+export const GATE_IDLE = 160;
+// A gesture that starts this close to a gate counts as already being there.
+export const GATE_SLACK = 0.12;
+
+export const createGate = () => ({
+  touched: -Infinity,
+  muted: -Infinity,
+  active: false,
+  anchor: 0,
+  low: -Infinity,
+  high: Infinity,
+});
+
+export function gateBounds(gates, anchor, slack = GATE_SLACK) {
+  let low = -Infinity;
+  let high = Infinity;
+  for (const gate of gates) {
+    if (gate < anchor - slack) low = gate;
+    else if (gate > anchor + slack) {
+      high = gate;
+      break;
+    }
+  }
+  return { low, high };
+}
+
+// Buttons, the slider and Home/End move the page on purpose; let them pass.
+export function muteGate(gate, now, duration = 220) {
+  gate.muted = now + duration;
+  gate.active = false;
+}
+
+export function touchGate(gate, now) {
+  if (now >= gate.muted) gate.touched = now;
+}
+
+export function stepGate(gate, gates, raw, now) {
+  if (now < gate.muted || now - gate.touched > GATE_IDLE) {
+    gate.active = false;
+    gate.anchor = raw;
+    return raw;
+  }
+  if (!gate.active) {
+    gate.active = true;
+    Object.assign(gate, gateBounds(gates, gate.anchor));
+  }
+  return Math.min(gate.high, Math.max(gate.low, raw));
+}

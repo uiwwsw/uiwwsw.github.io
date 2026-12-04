@@ -4,10 +4,13 @@ import {
   journeyAt,
   journeyLayout,
   journeyStage,
+  MAX_SPEED,
+  SCROLL_PACE,
   readStage,
   screensAt,
   stepJourney,
 } from "../utils/journeyTimeline.js";
+import { createGate, muteGate, stepGate, touchGate } from "../utils/scrollGate.js";
 
 const useIsomorphicLayoutEffect =
   typeof window === "undefined" ? useEffect : useLayoutEffect;
@@ -28,6 +31,8 @@ export function useJourney({ plan, opening, rise, signal, reducedMotion }) {
   const [stageKey, setStageKey] = useState(() => journeyStage(ref.current));
   const stageRef = useRef(stageKey);
   const motion = useRef({ frame: null, timer: null });
+  const gate = useRef(null);
+  if (!gate.current) gate.current = createGate();
   const quiet = useRef(reducedMotion);
   quiet.current = reducedMotion;
 
@@ -37,7 +42,16 @@ export function useJourney({ plan, opening, rise, signal, reducedMotion }) {
   }, []);
   const step = useCallback((delta) => {
     const journey = ref.current;
-    stepJourney(journey, readTarget(), delta, quiet.current);
+    const raw = readTarget();
+    const now = performance.now();
+    const seeking = now < gate.current.muted || motion.current.frame !== null;
+    const target = quiet.current
+      ? raw : stepGate(gate.current, journey.layout.gates, raw, now);
+    // Momentum that ran past the gate is taken back, so the next gesture
+    // starts from what is on screen.
+    if (target !== raw)
+      window.scrollTo(0, (target / journey.layout.total) * maxScroll());
+    stepJourney(journey, target, delta, quiet.current, seeking ? Infinity : MAX_SPEED);
     journey.present?.(journey);
     const key = journeyStage(journey);
     if (key !== stageRef.current) {
@@ -58,6 +72,7 @@ export function useJourney({ plan, opening, rise, signal, reducedMotion }) {
   }, []);
   const place = useCallback((screens, immediate = true) => {
     const journey = ref.current;
+    muteGate(gate.current, performance.now());
     window.scrollTo(0, (screens / journey.layout.total) * maxScroll());
     if (immediate) journey.immediate = true;
   }, []);
@@ -108,6 +123,7 @@ export function useJourney({ plan, opening, rise, signal, reducedMotion }) {
   }, [cancel, place, readTarget]);
   const nudge = useCallback((distance) => {
     const journey = ref.current;
+    muteGate(gate.current, performance.now());
     window.scrollBy(0, (distance * 11 / journey.layout.total) * maxScroll());
   }, []);
 
@@ -117,11 +133,11 @@ export function useJourney({ plan, opening, rise, signal, reducedMotion }) {
     if (journey.layout === layout) return;
     const position = journeyAt(journey.layout, journey.target);
     journey.layout = layout;
-    document.documentElement.style.setProperty("--journey-screens", layout.total);
+    document.documentElement.style.setProperty("--journey-screens", layout.total * SCROLL_PACE);
     place(screensAt(layout, position));
   }, [layout, place]);
   useIsomorphicLayoutEffect(() => {
-    document.documentElement.style.setProperty("--journey-screens", ref.current.layout.total);
+    document.documentElement.style.setProperty("--journey-screens", ref.current.layout.total * SCROLL_PACE);
   }, []);
   useEffect(() => {
     let frame;
@@ -133,8 +149,13 @@ export function useJourney({ plan, opening, rise, signal, reducedMotion }) {
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
+    const scrolled = () => touchGate(gate.current, performance.now());
+    window.addEventListener("scroll", scrolled, { passive: true });
     const interrupt = (event) => {
       if (event.type === "keydown" && !/^(Arrow|Page|Home|End| )/.test(event.key)) return;
+      // Home and End ask for the far end of the page in one go.
+      if (event.type === "keydown" && /^(Home|End)$/.test(event.key))
+        muteGate(gate.current, performance.now(), 900);
       if (motion.current.frame !== null) cancel();
     };
     const options = { passive: true, capture: true };
@@ -142,6 +163,7 @@ export function useJourney({ plan, opening, rise, signal, reducedMotion }) {
       window.addEventListener(name, interrupt, options);
     return () => {
       cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", scrolled);
       for (const name of ["wheel", "touchstart", "keydown"])
         window.removeEventListener(name, interrupt, options);
       cancel();

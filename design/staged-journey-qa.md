@@ -30,3 +30,12 @@ Headless Chrome on the production build, 1440x900 at 2x and 390x844.
 - The three.js chunk was not reduced: deep imports produce the same bundle, the size is the renderer itself.
 
 Not covered: real phones. The numbers above are from an emulated viewport on a desktop GPU.
+
+## Gates and pace
+
+Apple's iPhone 17 and AirPods Pro pages were checked for how they pace a hard scroll. Their stylesheets pin sections with `position: sticky` inside tracks of 118 to 250 viewport heights and use scroll snapping only for horizontal galleries; there is no vertical snap or stop. They slow a section down by making it longer. This site does that too (1.5 viewport heights per journey screen) and adds its own stop per gesture, which those pages do not have.
+
+- Desktop 1440x900, 50 wheel events of 260 px per throw: 22 throws in a row stopped on 22 consecutive gates, none skipped. Throwing back stops on the previous gate.
+- Three single 100 px notches move 0.22 journey screens (0.33 before).
+- `End` reaches the last screen, `Home` the first, and the slider lands where it points.
+- Phone size 390x844, one touch swipe with fling per throw: every stop was on or before the next gate, none skipped. Emulated flings are short; momentum on a real phone was not tested.
