@@ -532,7 +532,8 @@ html[data-cut] .observatory::after {
     calc(var(--logo-dx) * (1 - var(--opening-logo))),
     calc(var(--logo-dy) * (1 - var(--opening-logo)))
   ) scale(calc(1 + var(--logo-enlarge) * (1 - var(--opening-logo))));
-  will-change: transform;
+  /* No will-change here: it makes Safari draw the small text once and
+     stretch that picture, which blurs the enlarged wordmark. */
 }
 .is-cinematic .site-header nav {
   opacity: var(--opening-chrome);
