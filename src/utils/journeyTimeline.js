@@ -17,6 +17,14 @@ export const APPROACH_SCREENS = 0.9;
 export const ARRIVAL_SCREENS = 1.1;
 export const SIGNAL_SCREENS = 1.5;
 export const JOURNEY_RESPONSE = 14;
+// Viewport heights of scrolling per screen of journey: the same wheel or
+// swipe covers less of the trip, so stars pass less often.
+export const SCROLL_PACE = 1.5;
+// The picture never runs faster than this (screens per second) while the
+// visitor scrolls, so a hard throw still plays each change out.
+export const MAX_SPEED = 2.6;
+// Gates inside a station are at least this far apart.
+const GATE_SPACING = 0.45;
 // The landing is finished and the liftoff has not begun at this entry value.
 export const LANDED_ENTRY = 0.55;
 const RISE_DRIFT = 0.03;
@@ -46,7 +54,10 @@ export function journeyLayout({
     band: bandScreens(plan.bands.length),
     segments: [],
     stations: [],
+    // Where a single scroll gesture is held: the end of each change.
+    gates: [],
   };
+  if (layout.dawn) layout.gates.push(layout.dawn);
   let at = layout.opening;
   let distance = 0;
   const add = (length, to, ease) => {
@@ -55,7 +66,11 @@ export function journeyLayout({
     at += length;
     distance = to;
   };
-  if (layout.rise) add(layout.rise, RISE_DRIFT, smooth);
+  if (layout.rise) {
+    add(layout.rise, RISE_DRIFT, smooth);
+    layout.gates.push(at);
+  }
+  const stride = Math.max(1, Math.ceil(GATE_SPACING / layout.band));
   for (const station of plan.stations) {
     const hop = at;
     add(HOP_SCREENS, station.start, smoother);
@@ -64,6 +79,7 @@ export function journeyLayout({
     // bands. Stopping at each would stutter; drift through them evenly instead.
     const rest = layout.band < MIN_REST_BAND ? 0 : BAND_REST;
     for (let index = station.first; index <= station.last; index++) {
+      if ((index - station.first) % stride === 0) layout.gates.push(at);
       add(layout.band * rest, plan.bands[index].center, null);
       const next = plan.bands[Math.min(index + 1, station.last)].center;
       add(layout.band * (1 - rest), next, rest ? smooth : null);
@@ -72,6 +88,8 @@ export function journeyLayout({
   }
   add(APPROACH_SCREENS, 1, smoother);
   layout.flightEnd = at;
+  layout.gates.push(at);
+  if (layout.arrival) layout.gates.push(at + layout.arrival);
   layout.flight = at - layout.opening;
   layout.total = at + layout.arrival + layout.signal;
   return layout;
@@ -183,7 +201,7 @@ export const createJourney = (layout = journeyLayout()) => ({
   present: null,
 });
 
-export function stepJourney(journey, target, delta, immediate = false) {
+export function stepJourney(journey, target, delta, immediate = false, maxSpeed = Infinity) {
   const jump = immediate || journey.immediate;
   journey.immediate = false;
   journey.jumped = jump;
@@ -193,6 +211,12 @@ export function stepJourney(journey, target, delta, immediate = false) {
   journey.screens = stepScrollSmoothing(
     journey.smoothing, journey.target, delta, jump, JOURNEY_RESPONSE,
   );
+  const most = maxSpeed * delta;
+  if (!jump && Math.abs(journey.screens - before) > most) {
+    const way = Math.sign(journey.screens - before);
+    journey.screens = journey.smoothing.value = before + way * most;
+    journey.smoothing.velocity = way * maxSpeed;
+  }
   journey.speed = delta > 0 && !jump ? (journey.screens - before) / delta : 0;
   const { entry, distance } = journeyAt(journey.layout, journey.screens);
   journey.entry = entry;

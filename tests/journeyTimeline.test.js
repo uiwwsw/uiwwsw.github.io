@@ -204,3 +204,29 @@ test("the lunar ground detail is deterministic, tileable and a valid normal map"
     if (Math.abs(a.data[i] - 128) < 3 && Math.abs(a.data[i + 1] - 128) < 3) flat++;
   assert.ok(flat < (64 * 64) * 0.9, "the surface actually has relief");
 });
+
+test("gates mark the end of every change, in order and inside the track", () => {
+  for (const capacity of [1, 2, 6]) {
+    const layout = journeyLayout({ plan: planStations(65, capacity) });
+    const { gates } = layout;
+    for (let index = 1; index < gates.length; index++)
+      assert.ok(gates[index] > gates[index - 1] + 0.3, `capacity ${capacity} gate ${index}`);
+    assert.equal(gates[0], layout.dawn);
+    assert.ok(gates.includes(layout.flightEnd));
+    assert.ok(gates.at(-1) < layout.total);
+    for (const station of layout.stations) assert.ok(gates.includes(station.arrive));
+  }
+});
+
+test("a scrolling visitor never sees the picture outrun the speed limit", () => {
+  const layout = journeyLayout({ plan: planStations(65, 6) });
+  const journey = createJourney(layout);
+  stepJourney(journey, 0, 0, true);
+  let previous = journey.screens;
+  for (let frame = 0; frame < 240; frame++) {
+    stepJourney(journey, layout.total, 1 / 60, false, 2);
+    assert.ok(journey.screens - previous <= 2 / 60 + 1e-9);
+    previous = journey.screens;
+  }
+  assert.ok(journey.screens > 7.9);
+});
