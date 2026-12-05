@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   GATE_IDLE,
+  GATE_PASS,
   createGate,
   gateBounds,
   muteGate,
@@ -54,4 +55,30 @@ test("deliberate jumps are not held", () => {
   assert.equal(stepGate(gate, gates, 8.5, 300), 8.5);
   touchGate(gate, 500);
   assert.equal(stepGate(gate, gates, 20, 510), 9);
+});
+
+test("scrolling that keeps pressing on a gate for a second is let through to the next", () => {
+  const gate = createGate();
+  stepGate(gate, gates, 2.4, 0);
+  let now = 0;
+  let value = 0;
+  const press = (raw, until) => {
+    for (; now < until; now += 16) {
+      touchGate(gate, now);
+      value = stepGate(gate, gates, raw, now);
+    }
+  };
+  press(5.4, 600);
+  assert.equal(value, 5, "held at first");
+  press(5.4, 600 + GATE_PASS + 100);
+  assert.equal(value, 5.4, "let through, towards the next gate");
+  press(7, now + 500);
+  assert.equal(value, 6, "and held again at that one");
+  // A pause on the gate starts the count again.
+  const calm = createGate();
+  stepGate(calm, gates, 2.4, 0);
+  for (let at = 10; at < 700; at += 16) { touchGate(calm, at); stepGate(calm, gates, 5.4, at); }
+  for (let at = 700; at < 1400; at += 16) { touchGate(calm, at); stepGate(calm, gates, 4.2, at); }
+  touchGate(calm, 1400);
+  assert.equal(stepGate(calm, gates, 5.4, 1401), 5);
 });
