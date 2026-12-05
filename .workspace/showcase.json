@@ -52,7 +52,7 @@
     }
   ],
   "evidence": {
-    "verifiedAt": "2026-12-03",
-    "note": "uiwwsw.github.io and /writing/ HTTP 200. First-screen HTML has 별로 바로 가기 and 글 목록; App.jsx has year and topic filters, search and controls guide. The page scrolls natively: down travels toward Earth through lunar sunrise, earthrise, five dated star stations and a night arrival (headless Chrome screenshots at 1440x900 and 390x844)."
+    "verifiedAt": "2026-12-05",
+    "note": "uiwwsw.github.io and /writing/ HTTP 200; GitHub Pages serves main 2c782d1 (2026-12-05), which includes the staged Moon-to-Earth journey (#124, #125) and drifting through the stars when thrown, one title at a time when slow (#129). README on main agrees with the scroll description. #132 (scrolling through a gate after pressing for a second) is merged but not yet deployed and is not described. Topic and year filters, search and reading pages unchanged."
   }
 }
