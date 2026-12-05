@@ -3,6 +3,8 @@
 export const GATE_IDLE = 160;
 // A gesture that starts this close to a gate counts as already being there.
 export const GATE_SLACK = 0.12;
+// Scrolling that keeps pressing on a gate for this long is let through.
+export const GATE_PASS = 1000;
 
 export const createGate = () => ({
   touched: -Infinity,
@@ -11,6 +13,7 @@ export const createGate = () => ({
   anchor: 0,
   low: -Infinity,
   high: Infinity,
+  pressed: null,
 });
 
 export function gateBounds(gates, anchor, slack = GATE_SLACK) {
@@ -40,11 +43,21 @@ export function stepGate(gate, gates, raw, now) {
   if (now < gate.muted || now - gate.touched > GATE_IDLE) {
     gate.active = false;
     gate.anchor = raw;
+    gate.pressed = null;
     return raw;
   }
   if (!gate.active) {
     gate.active = true;
     Object.assign(gate, gateBounds(gates, gate.anchor));
+  }
+  const edge = raw >= gate.high - 1e-6 ? gate.high : raw <= gate.low + 1e-6 ? gate.low : null;
+  if (edge === null) gate.pressed = null;
+  else if (gate.pressed === null) gate.pressed = now;
+  else if (now - gate.pressed >= GATE_PASS) {
+    // Still scrolling after a second on the gate: carry on from it.
+    gate.pressed = null;
+    gate.anchor = edge;
+    Object.assign(gate, gateBounds(gates, edge));
   }
   return Math.min(gate.high, Math.max(gate.low, raw));
 }
