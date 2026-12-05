@@ -1,6 +1,8 @@
 # Contributing to uiwwsw.github.io
 
-Bug reports, fixes, docs and small features are welcome.
+This is a personal portfolio. The code is not open source: you may read it, but there is no license to copy or reuse the site. Writing and images follow [CONTENT-RIGHTS.md](CONTENT-RIGHTS.md).
+
+Bug reports and small fixes are welcome. By opening a pull request you agree that your change may be used in this site under the same terms.
 
 ## Before you start
 
