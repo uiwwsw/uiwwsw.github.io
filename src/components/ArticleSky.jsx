@@ -1,6 +1,6 @@
 import { updateDepthConnector } from "../utils/depthConnector.js";
 import { createSkyProfile } from "../utils/skyProfile.js";
-import { resolveBand } from "../utils/depthBands.js";
+import { resolveBand, titleAppearsAt } from "../utils/depthBands.js";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { Html } from "@react-three/drei";
@@ -376,7 +376,8 @@ export default function ArticleSky({
     const activeLabel = labelState.current.find(item => item.id === activeId);
     const visible = readable
       ? packStarLabels(
-          projected.filter(item => item.bandIndex === readingBand.current && item.id !== activeLabel?.id)
+          projected.filter(item => item.bandIndex === readingBand.current && item.id !== activeLabel?.id &&
+              viewProgress >= titleAppearsAt(item.plan, item.bandIndex, item.slotIndex))
             .sort((a,b) => a.slotIndex-b.slotIndex)
             .map(item => item.labelPlacement ? {
               ...item, offsetX:item.labelPlacement.x-item.x,

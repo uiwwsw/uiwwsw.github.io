@@ -39,3 +39,12 @@ Apple's iPhone 17 and AirPods Pro pages were checked for how they pace a hard sc
 - Three single 100 px notches move 0.22 journey screens (0.33 before).
 - `End` reaches the last screen, `Home` the first, and the slider lands where it points.
 - Phone size 390x844, one touch swipe with fling per throw: every stop was on or before the next gate, none skipped. Emulated flings are short; momentum on a real phone was not tested.
+
+## Drift
+
+The per-band and per-station gates made hard scrolling stop and start. They were removed; only the sunrise, the lit Earth, the full Earth and the night still hold a gesture.
+
+- Desktop 1440x900, one throw of 160 wheel events from the lit Earth to the planet: the camera speed stays between 0.15 and 0.30 of the route per second for the whole cruise with no stop on the way, then eases out over about a second.
+- Scrolled at 5 px per 20 ms into a station, the visible titles go 1, 2, 3, 4.
+- The open stretch before a station is now up to 1.7 screens (0.85 before) so that flying through it is about as fast as flying through the station.
+- Not tested on a real phone or trackpad.
