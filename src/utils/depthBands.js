@@ -84,3 +84,13 @@ export function resolveBand(progress, plan, previous = null) {
   });
   return best;
 }
+
+// Titles of a band come up one after another on the way in: the first as the
+// band takes over, the last just before its resting point. Approached slowly
+// they appear singly; flown at, they arrive almost together.
+export function titleAppearsAt(plan, bandIndex, slot) {
+  const band = plan.bands[bandIndex];
+  if (!band) return 0;
+  const lead = Math.min(band.before, plan.unit * 1.25 || 0) * 0.5;
+  return band.center - lead * (1 - Math.min(slot, band.count - 1) / band.count);
+}

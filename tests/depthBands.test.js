@@ -88,3 +88,16 @@ test('current-band stars stay discoverable throughout forward and reverse bounda
     }
   }
 });
+
+test("titles of a band appear one after another on the way in", async () => {
+  const { planStations, titleAppearsAt } = await import("../src/utils/depthBands.js");
+  const plan = planStations(65, 4);
+  const index = plan.stations[1].first + 1;
+  const band = plan.bands[index];
+  const at = [0, 1, 2, 3].map((slot) => titleAppearsAt(plan, index, slot));
+  for (let slot = 1; slot < 4; slot++) assert.ok(at[slot] > at[slot - 1]);
+  assert.ok(Math.abs(at[0] - (band.center - band.before * 0.5)) < 1e-12);
+  assert.ok(at[3] < band.center);
+  const single = planStations(65, 1);
+  assert.ok(titleAppearsAt(single, 5, 0) < single.bands[5].center);
+});

@@ -1,7 +1,7 @@
 import { clamp } from "./observatory.js";
 import { SIGNAL_DISTANCE, signalStrength, earthFocusBlend } from "./secretSignal.js";
 import { createScrollSmoothing, stepScrollSmoothing } from "./scrollSmoothing.js";
-import { planStations } from "./depthBands.js";
+import { planStations, STATION_GAP } from "./depthBands.js";
 
 // The page scrolls natively; the scene is a pure function of that position.
 // It is staged rather than linear: the camera rests while something in the
@@ -13,6 +13,9 @@ export const LIFTOFF_SCREENS = 1;
 export const OPENING_SCREENS = DAWN_SCREENS + LIFTOFF_SCREENS;
 export const RISE_SCREENS = 1.5;
 export const HOP_SCREENS = 0.85;
+// The open stretch before a station is long enough that flying through it
+// is about as fast as flying through the station itself.
+const HOP_LIMIT = 1.7;
 export const APPROACH_SCREENS = 0.9;
 export const ARRIVAL_SCREENS = 1.1;
 export const SIGNAL_SCREENS = 1.5;
@@ -22,9 +25,18 @@ export const JOURNEY_RESPONSE = 14;
 export const SCROLL_PACE = 1.5;
 // The picture never runs faster than this (screens per second) while the
 // visitor scrolls, so a hard throw still plays each change out.
-export const MAX_SPEED = 2.6;
-// Gates inside a station are at least this far apart.
-const GATE_SPACING = 0.45;
+export const MAX_SPEED = 5.5;
+// The sunrise, the lit Earth and the arrival play out no faster than this.
+export const SCENE_SPEED = 2.6;
+// Moving fast the camera follows loosely and coasts to a stop; moving
+// slowly it follows tightly so careful scrolling stays exact.
+const LOOSE_RESPONSE = 4.5;
+// Screens per second, per second: how quickly the camera may pick up speed.
+const PICKUP = 14;
+// Screens per second at which the per-band rests start and finish melting
+// into one even drift through a station.
+const DRIFT_FROM = 1.1;
+const DRIFT_FULL = 3;
 // The landing is finished and the liftoff has not begun at this entry value.
 export const LANDED_ENTRY = 0.55;
 const RISE_DRIFT = 0.03;
@@ -52,12 +64,15 @@ export function journeyLayout({
     arrival: signal ? ARRIVAL_SCREENS : 0,
     signal: signal ? SIGNAL_SCREENS : 0,
     band: bandScreens(plan.bands.length),
+    hop: HOP_SCREENS,
     segments: [],
     stations: [],
-    // Where a single scroll gesture is held: the end of each change.
+    // Where a single scroll gesture is held: the end of the big changes.
+    // The stars in between are open space and are never held.
     gates: [],
   };
   if (layout.dawn) layout.gates.push(layout.dawn);
+  layout.hop = clamp(STATION_GAP * layout.band, HOP_SCREENS, HOP_LIMIT);
   let at = layout.opening;
   let distance = 0;
   const add = (length, to, ease) => {
@@ -70,29 +85,61 @@ export function journeyLayout({
     add(layout.rise, RISE_DRIFT, smooth);
     layout.gates.push(at);
   }
-  const stride = Math.max(1, Math.ceil(GATE_SPACING / layout.band));
+  // Flown through quickly, the stars are one flowing curve through the
+  // stations instead of a run and a rest at each.
+  const knots = [[at, distance]];
   for (const station of plan.stations) {
     const hop = at;
-    add(HOP_SCREENS, station.start, smoother);
+    add(layout.hop, station.start, smoother);
     const arrive = at;
     // Narrow screens show one title at a time, so a station holds many short
     // bands. Stopping at each would stutter; drift through them evenly instead.
     const rest = layout.band < MIN_REST_BAND ? 0 : BAND_REST;
     for (let index = station.first; index <= station.last; index++) {
-      if ((index - station.first) % stride === 0) layout.gates.push(at);
       add(layout.band * rest, plan.bands[index].center, null);
       const next = plan.bands[Math.min(index + 1, station.last)].center;
       add(layout.band * (1 - rest), next, rest ? smooth : null);
     }
     layout.stations.push({ index: station.index, hop, arrive, leave: at });
+    knots.push([arrive, station.start], [at, station.end]);
   }
   add(APPROACH_SCREENS, 1, smoother);
+  knots.push([at, 1]);
+  layout.even = flowingCurve(knots);
   layout.flightEnd = at;
   layout.gates.push(at);
   if (layout.arrival) layout.gates.push(at + layout.arrival);
   layout.flight = at - layout.opening;
   layout.total = at + layout.arrival + layout.signal;
   return layout;
+}
+
+// Monotone cubic through the knots: the speed never jumps and never reverses.
+function flowingCurve(points) {
+  const knots = points.filter((point, index) => !index || point[0] > points[index - 1][0] + 1e-9);
+  const slopes = [];
+  for (let index = 1; index < knots.length; index++)
+    slopes.push((knots[index][1] - knots[index - 1][1]) / (knots[index][0] - knots[index - 1][0]));
+  const tangents = knots.map((_, index) => {
+    const before = slopes[index - 1];
+    const after = slopes[index];
+    if (before === undefined) return after ?? 0;
+    if (after === undefined) return before;
+    return before * after <= 0 ? 0 : (2 * before * after) / (before + after);
+  });
+  return { knots, tangents };
+}
+function flowingAt({ knots, tangents }, s) {
+  let index = 1;
+  while (index < knots.length - 1 && s > knots[index][0]) index++;
+  const [x0, y0] = knots[index - 1];
+  const [x1, y1] = knots[index];
+  const width = x1 - x0;
+  const t = clamp((s - x0) / width);
+  const t2 = t * t;
+  const t3 = t2 * t;
+  return (2 * t3 - 3 * t2 + 1) * y0 + (t3 - 2 * t2 + t) * width * tangents[index - 1] +
+    (-2 * t3 + 3 * t2) * y1 + (t3 - t2) * width * tangents[index];
 }
 
 function segmentAt(segments, s) {
@@ -105,15 +152,19 @@ function segmentAt(segments, s) {
   }
   return segments[low];
 }
-const flightDistance = (layout, s) => {
+const flightDistance = (layout, s, drift = 0) => {
   if (s <= layout.opening || !layout.segments.length) return 0;
   if (s >= layout.flightEnd) return 1;
   const segment = segmentAt(layout.segments, s);
   const t = clamp((s - segment.from) / (segment.to - segment.from));
-  return segment.d0 + (segment.d1 - segment.d0) * (segment.ease ? segment.ease(t) : t);
+  const staged = segment.d0 + (segment.d1 - segment.d0) * (segment.ease ? segment.ease(t) : t);
+  if (drift <= 0) return staged;
+  const { knots } = layout.even;
+  if (knots.length < 2 || s <= knots[0][0]) return staged;
+  return staged + (flowingAt(layout.even, s) - staged) * drift;
 };
 
-export function journeyAt(layout, screens) {
+export function journeyAt(layout, screens, drift = 0) {
   const s = clamp(screens, 0, layout.total);
   let entry = 1;
   if (layout.opening && s < layout.opening)
@@ -124,9 +175,11 @@ export function journeyAt(layout, screens) {
   let strength = layout.signal ? clamp((s - start) / layout.signal) : 0;
   // The last pixel of a page is not always reachable on phones.
   if (strength > 0.995) strength = 1;
+  // Rounding in the track lengths must not start the close-up early.
+  if (strength < 1e-9) strength = 0;
   return {
     entry,
-    distance: flightDistance(layout, s) + strength * (SIGNAL_DISTANCE - 1),
+    distance: flightDistance(layout, s, drift) + strength * (SIGNAL_DISTANCE - 1),
   };
 }
 
@@ -149,7 +202,7 @@ export function journeyLight(layout, screens) {
 // and gone as its first titles appear, so the two never share the screen.
 export function journeyCaption(layout, screens) {
   for (const station of layout.stations) {
-    const from = station.hop + HOP_SCREENS * 0.12;
+    const from = station.hop + layout.hop * 0.12;
     if (screens < from || screens > station.arrive) continue;
     const start = layout.plan.stations[station.index].start;
     return flightDistance(layout, screens) < start - layout.plan.unit * 0.8
@@ -194,6 +247,7 @@ export const createJourney = (layout = journeyLayout()) => ({
   caption: -1,
   speed: 0,
   velocity: 0,
+  drift: 0,
   immediate: true,
   jumped: true,
   sceneDriven: false,
@@ -208,17 +262,30 @@ export function stepJourney(journey, target, delta, immediate = false, maxSpeed 
   journey.target = clamp(target, 0, journey.layout.total);
   const before = journey.screens;
   const travelled = journey.distance;
+  const pace = Math.abs(journey.speed);
+  const response = JOURNEY_RESPONSE +
+    (LOOSE_RESPONSE - JOURNEY_RESPONSE) * smooth(clamp((pace - 0.8) / 3));
   journey.screens = stepScrollSmoothing(
-    journey.smoothing, journey.target, delta, jump, JOURNEY_RESPONSE,
+    journey.smoothing, journey.target, delta, jump, response,
   );
-  const most = maxSpeed * delta;
+  const { layout } = journey;
+  const amongStars = before >= layout.opening + layout.rise && before < layout.flightEnd;
+  const limit = Math.min(
+    maxSpeed, amongStars ? Infinity : SCENE_SPEED,
+    Number.isFinite(maxSpeed) ? pace + PICKUP * delta : Infinity,
+  );
+  const most = limit * delta;
   if (!jump && Math.abs(journey.screens - before) > most) {
     const way = Math.sign(journey.screens - before);
     journey.screens = journey.smoothing.value = before + way * most;
-    journey.smoothing.velocity = way * maxSpeed;
+    journey.smoothing.velocity = way * limit;
   }
   journey.speed = delta > 0 && !jump ? (journey.screens - before) / delta : 0;
-  const { entry, distance } = journeyAt(journey.layout, journey.screens);
+  const wanted = smooth(clamp((Math.abs(journey.speed) - DRIFT_FROM) / (DRIFT_FULL - DRIFT_FROM)));
+  journey.drift = jump ? 0
+    : journey.drift + (wanted - journey.drift) * (1 - Math.exp(-Math.max(0, delta) * 5));
+  if (journey.drift < 0.001) journey.drift = 0;
+  const { entry, distance } = journeyAt(journey.layout, journey.screens, journey.drift);
   journey.entry = entry;
   journey.distance = distance;
   // How fast the camera itself is moving, for the rush between stations.
@@ -240,7 +307,7 @@ export function journeyStage(journey) {
   return [
     journey.entry < 1 ? "o" : "f",
     journey.entry > 0.1 ? 1 : 0,
-    first && journey.screens > first.hop + HOP_SCREENS * 0.1 ? 1 : 0,
+    first && journey.screens > first.hop + layout.hop * 0.1 ? 1 : 0,
     progress < 0.15 ? 0 : progress < 0.68 ? 1 : 2,
     journey.focus > 0.05 ? 1 : 0,
     journey.signal > 0 ? 1 : 0,

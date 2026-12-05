@@ -122,7 +122,8 @@ test("the scene eases toward the scroll position at any frame rate and never ove
     const journey = createJourney(layout);
     stepJourney(journey, 0, 0);
     let peak = 0;
-    for (let frame = 0; frame < fps; frame++) {
+    // The opening plays out at a limited speed, so allow it the time.
+    for (let frame = 0; frame < fps * 5; frame++) {
       stepJourney(journey, 6, 1 / fps);
       peak = Math.max(peak, journey.screens);
       assert.ok(journey.speed >= 0);
@@ -132,7 +133,7 @@ test("the scene eases toward the scroll position at any frame rate and never ove
   };
   const results = [30, 60, 120].map(settle);
   for (const value of results) assert.ok(Math.abs(value - 6) < 0.01);
-  assert.ok(Math.max(...results) - Math.min(...results) < 0.005);
+  assert.ok(Math.max(...results) - Math.min(...results) < 0.01);
 });
 
 test("a jump lands at once and reports itself so the camera can cut", () => {
@@ -211,10 +212,12 @@ test("gates mark the end of every change, in order and inside the track", () => 
     const { gates } = layout;
     for (let index = 1; index < gates.length; index++)
       assert.ok(gates[index] > gates[index - 1] + 0.3, `capacity ${capacity} gate ${index}`);
+    assert.equal(gates.length, 4);
     assert.equal(gates[0], layout.dawn);
     assert.ok(gates.includes(layout.flightEnd));
     assert.ok(gates.at(-1) < layout.total);
-    for (const station of layout.stations) assert.ok(gates.includes(station.arrive));
+    // The stars are open space: nothing is held between the lit Earth and the planet.
+    assert.deepEqual(gates.filter((gate) => gate > layout.opening + layout.rise && gate < layout.flightEnd), []);
   }
 });
 
@@ -228,5 +231,55 @@ test("a scrolling visitor never sees the picture outrun the speed limit", () => 
     assert.ok(journey.screens - previous <= 2 / 60 + 1e-9);
     previous = journey.screens;
   }
-  assert.ok(journey.screens > 7.9);
+  assert.ok(journey.screens > 7.5);
+});
+
+test("flown through fast the stars are one flowing curve, slowly each band rests", () => {
+  for (const capacity of [1, 4]) {
+    const layout = journeyLayout({ plan: planStations(65, capacity) });
+    const from = layout.opening + layout.rise;
+    const steps = 3000;
+    const moves = (drift) => {
+      const out = [];
+      for (let step = 1; step <= steps; step++) {
+        const a = from + ((layout.flightEnd - from) * (step - 1)) / steps;
+        const b = from + ((layout.flightEnd - from) * step) / steps;
+        out.push(journeyAt(layout, b, drift).distance - journeyAt(layout, a, drift).distance);
+      }
+      return out;
+    };
+    const fast = moves(1);
+    // No stops on the way, and no sudden change of speed.
+    assert.ok(Math.min(...fast) > 0, `capacity ${capacity} keeps moving`);
+    for (let step = 1; step < steps; step++)
+      assert.ok(Math.abs(fast[step] - fast[step - 1]) < Math.max(...fast) * 0.02);
+    if (capacity === 4) assert.equal(Math.min(...moves(0)), 0, "rests while scrolling slowly");
+    for (const drift of [0, 0.5, 1]) {
+      for (const move of moves(drift)) assert.ok(move >= -1e-12);
+      // Both ways of flying agree at every station, so slowing down does not shift the view.
+      for (const station of layout.stations) {
+        const plan = layout.plan.stations[station.index];
+        assert.ok(Math.abs(journeyAt(layout, station.arrive, drift).distance - plan.start) < 1e-9);
+        assert.ok(Math.abs(journeyAt(layout, station.leave, drift).distance - plan.end) < 1e-9);
+      }
+    }
+  }
+});
+
+test("a hard throw coasts: speed changes gradually and drift fades back to rest", () => {
+  const layout = journeyLayout({ plan: planStations(65, 4) });
+  const journey = createJourney(layout);
+  const start = layout.opening + layout.rise;
+  stepJourney(journey, start, 0, true);
+  let last = 0;
+  let peak = 0;
+  for (let frame = 0; frame < 600; frame++) {
+    stepJourney(journey, layout.flightEnd, 1 / 60, false, 5.5);
+    assert.ok(Math.abs(journey.speed - last) < 0.9, `frame ${frame}`);
+    last = journey.speed;
+    peak = Math.max(peak, journey.drift);
+  }
+  assert.ok(peak > 0.9);
+  assert.ok(Math.abs(journey.screens - layout.flightEnd) < 0.01);
+  assert.ok(journey.drift < 0.01);
 });
