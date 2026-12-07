@@ -28,7 +28,7 @@
     }
   ],
   "evidence": {
-    "verifiedAt": "2026-12-05",
-    "note": "uiwwsw.github.io and /writing/ HTTP 200; GitHub Pages serves main 2c782d1 (2026-12-05), which includes the staged Moon-to-Earth journey (#124, #125) and drifting through the stars when thrown, one title at a time when slow (#129). README on main agrees with the scroll description. #132 (scrolling through a gate after pressing for a second) is merged but not yet deployed and is not described. Topic and year filters, search and reading pages unchanged."
+    "verifiedAt": "2026-12-07",
+    "note": "uiwwsw.github.io and /writing/ HTTP 200; GitHub Pages deployed main 2d5a060 on 2026-12-07. It includes scrolling through a held point after a second of pressing (#132, #137, #138), the slider hidden until keyboard focus (#139) and dates that stay on screen for at least 1.4 seconds while the camera is held only at the four big changes (#140). README on main agrees. Flying from the Moon to Earth by scrolling, opening an article from a star, the plain list, search with topic and year filters, and jumping past the opening are unchanged."
   }
 }
