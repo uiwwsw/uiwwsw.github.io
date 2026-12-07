@@ -8,6 +8,9 @@ export const GATE_PASS = 1000;
 // The browser keeps whole pixels, so a page put back on a gate can read as
 // just short of it. Anything this close still counts as pressing on it.
 export const GATE_NEAR = 0.01;
+// While it is pressed on, the gate gives way by this much over that second,
+// so the picture keeps moving instead of standing still.
+export const GATE_CREEP = 0.3;
 
 export const createGate = () => ({
   touched: -Infinity,
@@ -63,5 +66,7 @@ export function stepGate(gate, gates, raw, now) {
     gate.anchor = edge;
     Object.assign(gate, gateBounds(gates, edge));
   }
-  return Math.min(gate.high, Math.max(gate.low, raw));
+  const give = gate.pressed === null
+    ? 0 : Math.min(1, (now - gate.pressed) / GATE_PASS) * GATE_CREEP;
+  return Math.min(gate.high + give, Math.max(gate.low - give, raw));
 }

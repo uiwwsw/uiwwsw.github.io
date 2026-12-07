@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   GATE_IDLE,
+  GATE_CREEP,
   GATE_PASS,
   createGate,
   gateBounds,
@@ -31,7 +32,8 @@ test("a hard throw stops at the next gate until the scrolling ends", () => {
   touchGate(gate, 30);
   assert.equal(stepGate(gate, gates, 8.5, 32), 5);
   touchGate(gate, 100);
-  assert.equal(stepGate(gate, gates, 12, 110), 5);
+  const pressed = stepGate(gate, gates, 12, 110);
+  assert.ok(pressed > 5 && pressed < 5.05, "gives way a little while pressed on");
   // Quiet for long enough: the next gesture starts from the gate.
   assert.equal(stepGate(gate, gates, 5, 110 + GATE_IDLE + 1), 5);
   touchGate(gate, 400);
@@ -69,11 +71,11 @@ test("scrolling that keeps pressing on a gate for a second is let through to the
     }
   };
   press(5.4, 600);
-  assert.equal(value, 5, "held at first");
+  assert.ok(value > 5 && value < 5 + GATE_CREEP, "creeping, not let go yet");
   press(5.4, 600 + GATE_PASS + 100);
   assert.equal(value, 5.4, "let through, towards the next gate");
   press(7, now + 500);
-  assert.equal(value, 6, "and held again at that one");
+  assert.ok(value >= 6 && value < 6 + GATE_CREEP, "and held again at that one");
   // A pause on the gate starts the count again.
   const calm = createGate();
   stepGate(calm, gates, 2.4, 0);
@@ -93,4 +95,24 @@ test("a page put back a pixel short of the gate still counts as pressing on it",
     value = stepGate(gate, gates, frame % 2 ? 4.9996 : 5.2, now);
   }
   assert.equal(value, 5.2);
+});
+
+test("a pressed gate gives way steadily and never jumps back", () => {
+  const gate = createGate();
+  stepGate(gate, gates, 2.4, 0);
+  let last = 0;
+  for (let now = 0; now < GATE_PASS; now += 16) {
+    touchGate(gate, now);
+    const value = stepGate(gate, gates, 5.9, now);
+    assert.ok(value >= last && value <= 5 + GATE_CREEP);
+    last = value;
+  }
+  assert.ok(last > 5 + GATE_CREEP * 0.9);
+  // Going up, the gate below gives way the other way.
+  const up = createGate();
+  stepGate(up, gates, 5.5, 0);
+  touchGate(up, 10); stepGate(up, gates, 1, 10);
+  touchGate(up, 510);
+  const value = stepGate(up, gates, 1, 510);
+  assert.ok(value < 5 && value > 5 - GATE_CREEP);
 });
