@@ -67,8 +67,8 @@ export function journeyLayout({
     hop: HOP_SCREENS,
     segments: [],
     stations: [],
-    // Where a single scroll gesture is held: the end of the big changes and
-    // the start of each station, where the time written on screen changes.
+    // Where a single scroll gesture is held: the end of the big changes.
+    // The stars in between are open space and are never held.
     gates: [],
   };
   if (layout.dawn) layout.gates.push(layout.dawn);
@@ -90,9 +90,6 @@ export function journeyLayout({
   const knots = [[at, distance]];
   for (const station of plan.stations) {
     const hop = at;
-    // Each new stretch of time gets the same pause as the first one: the
-    // gesture is held where its name is about to come up.
-    if (!(layout.gates.at(-1) > hop - 0.3)) layout.gates.push(hop);
     add(layout.hop, station.start, smoother);
     const arrive = at;
     // Narrow screens show one title at a time, so a station holds many short

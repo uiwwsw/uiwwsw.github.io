@@ -65,6 +65,9 @@ function useMedia(query) {
 }
 const noop = () => {};
 
+// A station date stays on screen at least this long (ms) once it is shown.
+const STATION_LINGER = 1400;
+
 export default function App({ initialHome, visitSeed = 0 } = {}) {
   const [articles, setArticles] = useState([]);
   const [sectors, setSectors] = useState([HOME_SECTOR]);
@@ -522,6 +525,26 @@ export default function App({ initialHome, visitSeed = 0 } = {}) {
   const lastStation = useRef(null);
   if (station) lastStation.current = station;
   const stationShown = lastStation.current;
+  // Flown past quickly, a date still stays up long enough to be read. The
+  // camera is not held for it.
+  const [stationLingers, setStationLingers] = useState(false);
+  const stationSince = useRef(0);
+  useEffect(() => {
+    if (station) {
+      stationSince.current = performance.now();
+      setStationLingers(true);
+      return undefined;
+    }
+    const left = STATION_LINGER - (performance.now() - stationSince.current);
+    if (left <= 0) {
+      setStationLingers(false);
+      return undefined;
+    }
+    const timer = setTimeout(() => setStationLingers(false), left);
+    return () => clearTimeout(timer);
+  }, [station]);
+  const stationVisible = station ||
+    (stationLingers && !stage.opening && !stage.rising && !stage.arrived);
   const dismissNavigation = () => {
     if (navigation && !navigation.moving) setNavigation(null);
   };
@@ -724,7 +747,7 @@ export default function App({ initialHome, visitSeed = 0 } = {}) {
       {!sceneError && stationShown && (
         <p
           className="chapter chapter-station"
-          data-shown={station && !panel && !selected ? "" : undefined}
+          data-shown={stationVisible && !panel && !selected ? "" : undefined}
           aria-hidden="true"
         >
           {stationShown.when}
