@@ -593,6 +593,13 @@ html[data-cut] .observatory::after {
   flex: 0 1 420px;
   min-width: 0;
 }
+/* The page's own scrollbar already shows how far along the trip is. The
+   slider stays for keyboards and assistive technology and shows on focus. */
+.flight-controls:not(:has(:focus-visible)) {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
 .flight-end {
   font-size: 13px;
   font-weight: 600;
@@ -676,6 +683,7 @@ html[data-cut] .observatory::after {
   display: flex;
   align-items: center;
   gap: 4px;
+  margin-left: auto;
 }
 .icon-button {
   display: inline-flex;
