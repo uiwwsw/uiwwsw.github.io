@@ -19,7 +19,8 @@
   "status": "live",
   "page": {
     "problem": "글 제목만 늘어놓은 목록은 심심하다",
-    "schemaType": "CreativeWork"
+    "schemaType": "CreativeWork",
+    "motion": "stars"
   },
   "links": [
     {
