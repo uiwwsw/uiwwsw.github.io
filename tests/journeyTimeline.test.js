@@ -212,16 +212,12 @@ test("gates mark the end of every change, in order and inside the track", () => 
     const { gates } = layout;
     for (let index = 1; index < gates.length; index++)
       assert.ok(gates[index] > gates[index - 1] + 0.3, `capacity ${capacity} gate ${index}`);
-    assert.equal(gates.length, 3 + layout.stations.length);
+    assert.equal(gates.length, 4);
     assert.equal(gates[0], layout.dawn);
     assert.ok(gates.includes(layout.flightEnd));
     assert.ok(gates.at(-1) < layout.total);
-    // Among the stars the only holds are where a new stretch of time begins.
-    assert.deepEqual(
-      gates.filter((gate) => gate > layout.opening + layout.rise && gate < layout.flightEnd),
-      layout.stations.slice(1).map((station) => station.hop),
-    );
-    assert.equal(gates[1], layout.stations[0].hop);
+    // The stars are open space: nothing is held between the lit Earth and the planet.
+    assert.deepEqual(gates.filter((gate) => gate > layout.opening + layout.rise && gate < layout.flightEnd), []);
   }
 });
 
