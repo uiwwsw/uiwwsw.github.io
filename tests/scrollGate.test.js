@@ -82,3 +82,15 @@ test("scrolling that keeps pressing on a gate for a second is let through to the
   touchGate(calm, 1400);
   assert.equal(stepGate(calm, gates, 5.4, 1401), 5);
 });
+
+test("a page put back a pixel short of the gate still counts as pressing on it", () => {
+  const gate = createGate();
+  stepGate(gate, gates, 2.4, 0);
+  let value = 0;
+  // Every other frame has no new scrolling, only the rounded write-back.
+  for (let now = 0, frame = 0; now < GATE_PASS + 300; now += 8, frame += 1) {
+    touchGate(gate, now);
+    value = stepGate(gate, gates, frame % 2 ? 4.9996 : 5.2, now);
+  }
+  assert.equal(value, 5.2);
+});

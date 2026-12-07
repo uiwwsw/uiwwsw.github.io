@@ -5,6 +5,9 @@ export const GATE_IDLE = 160;
 export const GATE_SLACK = 0.12;
 // Scrolling that keeps pressing on a gate for this long is let through.
 export const GATE_PASS = 1000;
+// The browser keeps whole pixels, so a page put back on a gate can read as
+// just short of it. Anything this close still counts as pressing on it.
+export const GATE_NEAR = 0.01;
 
 export const createGate = () => ({
   touched: -Infinity,
@@ -50,7 +53,8 @@ export function stepGate(gate, gates, raw, now) {
     gate.active = true;
     Object.assign(gate, gateBounds(gates, gate.anchor));
   }
-  const edge = raw >= gate.high - 1e-6 ? gate.high : raw <= gate.low + 1e-6 ? gate.low : null;
+  const edge = raw >= gate.high - GATE_NEAR ? gate.high
+    : raw <= gate.low + GATE_NEAR ? gate.low : null;
   if (edge === null) gate.pressed = null;
   else if (gate.pressed === null) gate.pressed = now;
   else if (now - gate.pressed >= GATE_PASS) {
