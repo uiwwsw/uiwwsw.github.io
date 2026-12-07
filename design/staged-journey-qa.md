@@ -48,4 +48,5 @@ The per-band and per-station gates made hard scrolling stop and start. They were
 - Scrolled at 5 px per 20 ms into a station, the visible titles go 1, 2, 3, 4.
 - The open stretch before a station is now up to 1.7 screens (0.85 before) so that flying through it is about as fast as flying through the station.
 - Not tested on a real phone or trackpad.
+- A gate that is pressed on gives way by up to 0.3 screens over its second, so the scene keeps moving slowly before it lets go.
 - Wheel turned without a pause from the top (1440x900): held about a second at each of the four gates (2.30, 4.80, 23.70, 24.80 screens), then carried on; the whole trip took 12.6 s.
