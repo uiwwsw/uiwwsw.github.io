@@ -1,21 +1,20 @@
 # Staged journey QA
 
 The scroll used to move the camera at a constant rate from the Moon to the
-Earth. It now plays as six acts in which the camera rests while something in
-the picture changes, then moves on quickly.
+Earth. It now plays as six acts, each with its own length of scrolling.
 
 | Act | Screens | Camera | What changes |
 | --- | --- | --- | --- |
 | Lunar dawn | 2.3 | settles on the surface | the sun clears the horizon, the ground goes from earthshine to full light |
 | Liftoff | 1.0 | climbs to the route | wordmark and headline hand over |
 | Earthrise | 1.5 | almost still | the Earth goes from a thin crescent to daylight |
-| Stations | 0.85 hop + 2 each (desktop) | fast across the gap, resting on each group of titles | the station is named by its dates, then its stars light up one after another |
+| Stations | up to 1.7 between + 2 each (desktop) | one even curve through the titles and the gaps | the station is named by its dates, then its stars light up one after another |
 | Approach | 0.9 | closes on the planet | the last titles let go |
 | Night and Seoul | 1.1 + 1.5 | holds, then moves in on Korea | the planet turns to night, city lights and the Seoul light come on |
 
 Stations are consecutive groups of about thirteen articles (65 articles make
-five). On narrow screens a station holds one title per band, so the camera
-drifts evenly through it instead of stopping at each.
+five). On narrow screens a station holds one title per band, and the camera
+moves through it the same way.
 
 ## Checks
 
@@ -31,24 +30,17 @@ Headless Chrome on the production build, 1440x900 at 2x and 390x844.
 
 Not covered: real phones. The numbers above are from an emulated viewport on a desktop GPU.
 
-## Gates and pace
+## Native scroll, one curve
 
-Apple's iPhone 17 and AirPods Pro pages were checked for how they pace a hard scroll. Their stylesheets pin sections with `position: sticky` inside tracks of 118 to 250 viewport heights and use scroll snapping only for horizontal galleries; there is no vertical snap or stop. They slow a section down by making it longer. This site does that too (1.5 viewport heights per journey screen) and adds its own stop per gesture, which those pages do not have.
+Earlier versions held a scroll gesture at gates, capped the camera speed and rested the camera on every group of titles. Together these made the scroll stop and start: at a steady 0.5 screens a second on a desktop the camera stood still 37% of the time, in 20 separate stops, and the page position was written back whenever a gate was hit. All of that is removed.
 
-- Desktop 1440x900, 50 wheel events of 260 px per throw: 22 throws in a row stopped on 22 consecutive gates, none skipped. Throwing back stops on the previous gate.
-- Three single 100 px notches move 0.22 journey screens (0.33 before).
-- `End` reaches the last screen, `Home` the first, and the slider lands where it points.
-- Phone size 390x844, one touch swipe with fling per throw: every stop was on or before the next gate, none skipped. Emulated flings are short; momentum on a real phone was not tested.
+Apple's iPhone 17 and AirPods Pro pages pin sections with `position: sticky` inside tracks of 118 to 250 viewport heights and use scroll snapping only for horizontal galleries; there is no vertical snap or stop. They pace a section by making it longer. This site now does only that.
 
-## Drift
-
-The per-band and per-station gates made hard scrolling stop and start. They were removed; only the sunrise, the lit Earth, the full Earth and the night still hold a gesture.
-
-- Desktop 1440x900, one throw of 160 wheel events from the lit Earth to the planet: the camera speed stays between 0.15 and 0.30 of the route per second for the whole cruise with no stop on the way, then eases out over about a second.
-- Scrolled at 5 px per 20 ms into a station, the visible titles go 1, 2, 3, 4.
-- The open stretch before a station is now up to 1.7 screens (0.85 before) so that flying through it is about as fast as flying through the station.
-- Not tested on a real phone or trackpad.
-- Station date captions stay up for at least 1.4 seconds once shown, without holding the camera; they are cut short on arrival and on the way back to the Moon.
+- The page position is read and never written while the visitor scrolls. Buttons and star navigation still move the page on purpose.
+- The table above gives the lengths; the camera no longer rests on each group of titles. Through the stars it follows one monotone curve through every station's first and last band.
+- At a steady 0.5 or 4 screens a second the camera never stops among the stars and its peak speed is 1.3 times the average (5.3 and 3.3 times before on a phone layout).
+- The way out from the lit Earth is up to 3.2 screens so that it is no faster than the stations.
+- The picture follows the page with one fixed spring (response 18, about 0.11 s behind) and has no speed limit.
+- Station date captions stay up for at least 1.4 seconds once shown; they are cut short on arrival and on the way back to the Moon.
 - The Moon-to-Earth slider is hidden until it has keyboard focus; the page scrollbar shows the position.
-- A gate that is pressed on gives way by up to 0.3 screens over its second, so the scene keeps moving slowly before it lets go.
-- Wheel turned without a pause from the top (1440x900): held about a second at each of the four gates (2.30, 4.80, 23.70, 24.80 screens), then carried on; the whole trip took 12.6 s.
+- Not tested on a real phone or trackpad.

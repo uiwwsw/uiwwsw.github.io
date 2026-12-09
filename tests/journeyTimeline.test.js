@@ -32,22 +32,18 @@ test("the track length follows the amount of writing but stays walkable", () => 
   assert.ok(journeyLayout({ plan: planStations(1000, 1) }).total < 40);
 });
 
-test("the camera rests at every group of titles and hurries between stations", () => {
-  const layout = journeyLayout({ plan });
-  const speed = (s) => (journeyAt(layout, s + 0.01).distance - journeyAt(layout, s - 0.01).distance) / 0.02;
-  for (const station of layout.stations) {
-    assert.ok(speed(station.arrive + layout.band * 0.2) < 1e-9, "resting on arrival");
-    assert.ok(speed(station.hop + (station.arrive - station.hop) / 2) > 0.1, "moving fast mid-hop");
-    assert.ok(
-      Math.abs(journeyAt(layout, station.arrive).distance - plan.stations[station.index].start) < 1e-9,
-    );
+test("the camera passes every station on the way and never stands still among the stars", () => {
+  for (const capacity of [1, 4]) {
+    const layout = journeyLayout({ plan: planStations(65, capacity) });
+    const speed = (s) => (journeyAt(layout, s + 0.01).distance - journeyAt(layout, s - 0.01).distance) / 0.02;
+    for (const station of layout.stations) {
+      const planned = layout.plan.stations[station.index];
+      assert.ok(Math.abs(journeyAt(layout, station.arrive).distance - planned.start) < 1e-9);
+      assert.ok(Math.abs(journeyAt(layout, station.leave).distance - planned.end) < 1e-9);
+      assert.ok(speed(station.arrive + layout.band * 0.2) > 0, "moving among the titles");
+      assert.ok(speed((station.hop + station.arrive) / 2) > 0, "moving across the open stretch");
+    }
   }
-  // One title per band (phones): no stops, an even drift through the station.
-  const narrow = journeyLayout({ plan: planStations(65, 1) });
-  const first = narrow.stations[0];
-  const drift = (s) => journeyAt(narrow, s + 0.05).distance - journeyAt(narrow, s).distance;
-  assert.ok(drift(first.arrive + 0.2) > 0);
-  assert.ok(Math.abs(drift(first.arrive + 0.2) - drift(first.arrive + 0.9)) < 1e-9);
 });
 
 test("light changes while the camera holds still, and can be undone", () => {
@@ -122,7 +118,6 @@ test("the scene eases toward the scroll position at any frame rate and never ove
     const journey = createJourney(layout);
     stepJourney(journey, 0, 0);
     let peak = 0;
-    // The opening plays out at a limited speed, so allow it the time.
     for (let frame = 0; frame < fps * 5; frame++) {
       stepJourney(journey, 6, 1 / fps);
       peak = Math.max(peak, journey.screens);
@@ -206,80 +201,42 @@ test("the lunar ground detail is deterministic, tileable and a valid normal map"
   assert.ok(flat < (64 * 64) * 0.9, "the surface actually has relief");
 });
 
-test("gates mark the end of every change, in order and inside the track", () => {
-  for (const capacity of [1, 2, 6]) {
+test("scrolled at a steady pace the stars pass at a steady pace", () => {
+  for (const capacity of [1, 4, 6]) {
     const layout = journeyLayout({ plan: planStations(65, capacity) });
-    const { gates } = layout;
-    for (let index = 1; index < gates.length; index++)
-      assert.ok(gates[index] > gates[index - 1] + 0.3, `capacity ${capacity} gate ${index}`);
-    assert.equal(gates.length, 4);
-    assert.equal(gates[0], layout.dawn);
-    assert.ok(gates.includes(layout.flightEnd));
-    assert.ok(gates.at(-1) < layout.total);
-    // The stars are open space: nothing is held between the lit Earth and the planet.
-    assert.deepEqual(gates.filter((gate) => gate > layout.opening + layout.rise && gate < layout.flightEnd), []);
-  }
-});
-
-test("a scrolling visitor never sees the picture outrun the speed limit", () => {
-  const layout = journeyLayout({ plan: planStations(65, 6) });
-  const journey = createJourney(layout);
-  stepJourney(journey, 0, 0, true);
-  let previous = journey.screens;
-  for (let frame = 0; frame < 240; frame++) {
-    stepJourney(journey, layout.total, 1 / 60, false, 2);
-    assert.ok(journey.screens - previous <= 2 / 60 + 1e-9);
-    previous = journey.screens;
-  }
-  assert.ok(journey.screens > 7.5);
-});
-
-test("flown through fast the stars are one flowing curve, slowly each band rests", () => {
-  for (const capacity of [1, 4]) {
-    const layout = journeyLayout({ plan: planStations(65, capacity) });
-    const from = layout.opening + layout.rise;
+    const from = layout.riseEnd;
     const steps = 3000;
-    const moves = (drift) => {
-      const out = [];
-      for (let step = 1; step <= steps; step++) {
-        const a = from + ((layout.flightEnd - from) * (step - 1)) / steps;
-        const b = from + ((layout.flightEnd - from) * step) / steps;
-        out.push(journeyAt(layout, b, drift).distance - journeyAt(layout, a, drift).distance);
-      }
-      return out;
-    };
-    const fast = moves(1);
-    // No stops on the way, and no sudden change of speed.
-    assert.ok(Math.min(...fast) > 0, `capacity ${capacity} keeps moving`);
-    for (let step = 1; step < steps; step++)
-      assert.ok(Math.abs(fast[step] - fast[step - 1]) < Math.max(...fast) * 0.02);
-    if (capacity === 4) assert.equal(Math.min(...moves(0)), 0, "rests while scrolling slowly");
-    for (const drift of [0, 0.5, 1]) {
-      for (const move of moves(drift)) assert.ok(move >= -1e-12);
-      // Both ways of flying agree at every station, so slowing down does not shift the view.
-      for (const station of layout.stations) {
-        const plan = layout.plan.stations[station.index];
-        assert.ok(Math.abs(journeyAt(layout, station.arrive, drift).distance - plan.start) < 1e-9);
-        assert.ok(Math.abs(journeyAt(layout, station.leave, drift).distance - plan.end) < 1e-9);
-      }
+    const moves = [];
+    for (let step = 1; step <= steps; step++) {
+      const a = from + ((layout.flightEnd - from) * (step - 1)) / steps;
+      const b = from + ((layout.flightEnd - from) * step) / steps;
+      moves.push(journeyAt(layout, b).distance - journeyAt(layout, a).distance);
     }
+    const mean = moves.reduce((sum, move) => sum + move, 0) / steps;
+    // Never backwards, never a sudden change of speed, never a rush.
+    for (const move of moves) assert.ok(move >= 0);
+    for (let step = 1; step < steps; step++)
+      assert.ok(Math.abs(moves[step] - moves[step - 1]) < mean * 0.05);
+    assert.ok(Math.max(...moves) < mean * 1.6, `capacity ${capacity} peak`);
+    // Only the very start and end ease from rest.
+    const middle = moves.slice(steps * 0.1, steps * 0.93);
+    assert.ok(Math.min(...middle) > mean * 0.5, `capacity ${capacity} slowest`);
   }
 });
 
-test("a hard throw coasts: speed changes gradually and drift fades back to rest", () => {
+test("the picture follows the page closely and settles without help", () => {
   const layout = journeyLayout({ plan: planStations(65, 4) });
   const journey = createJourney(layout);
-  const start = layout.opening + layout.rise;
-  stepJourney(journey, start, 0, true);
-  let last = 0;
-  let peak = 0;
-  for (let frame = 0; frame < 600; frame++) {
-    stepJourney(journey, layout.flightEnd, 1 / 60, false, 5.5);
-    assert.ok(Math.abs(journey.speed - last) < 0.9, `frame ${frame}`);
-    last = journey.speed;
-    peak = Math.max(peak, journey.drift);
+  stepJourney(journey, layout.riseEnd, 0, true);
+  // A steady scroll: the picture trails by a fixed, small amount.
+  let target = layout.riseEnd;
+  for (let frame = 0; frame < 240; frame++) {
+    target += 2 / 60;
+    stepJourney(journey, target, 1 / 60);
   }
-  assert.ok(peak > 0.9);
-  assert.ok(Math.abs(journey.screens - layout.flightEnd) < 0.01);
-  assert.ok(journey.drift < 0.01);
+  assert.ok(target - journey.screens < 0.45 && target - journey.screens > 0);
+  assert.ok(Math.abs(journey.speed - 2) < 0.02);
+  // The page stops: so does the picture, within half a second.
+  for (let frame = 0; frame < 45; frame++) stepJourney(journey, target, 1 / 60);
+  assert.ok(Math.abs(journey.screens - target) < 0.02);
 });
