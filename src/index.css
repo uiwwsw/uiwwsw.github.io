@@ -737,13 +737,13 @@ html[data-cut] .observatory::after {
   animation: appear 0.5s var(--ease);
   transition: opacity 0.4s ease;
 }
-.star-label.is-right {
+.star-label[data-side="right"] {
   padding: 8px 12px 8px 4px;
   text-align: right;
   border-left: 0;
   border-right: 1px solid var(--star-color);
 }
-.star-label.is-right > span {
+.star-label[data-side="right"] > span {
   justify-content: flex-end;
 }
 .star-label::before {

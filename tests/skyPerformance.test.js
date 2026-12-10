@@ -26,6 +26,18 @@ test('cached connectors preserve exact SVG geometry during motion, resizing and 
     assert.ok(writes-before<=6);
   }
 });
+test('a title keeps its side when React rewrites its class list',()=>{
+  const camera=new PerspectiveCamera(46,1200/754,.1,650);
+  camera.updateProjectionMatrix();camera.updateMatrixWorld();
+  const label={className:'star-label',attrs:{},setAttribute(key,value){this.attrs[key]=value;}};
+  const line=node();line.ownerSVGElement={nextElementSibling:label};
+  const record={item:{position:[2,4,-25],labelPlacement:{x:400,y:300}},line,dot:node()};
+  updateDepthConnector(record,camera,{width:1200,height:754},false,new Vector3());
+  assert.equal(label.attrs['data-side'],'right');
+  label.className='star-label is-leaving';
+  assert.equal(updateDepthConnector(record,camera,{width:1200,height:754},false,new Vector3()),0);
+  assert.equal(label.attrs['data-side'],'right','nothing React owns carries the side');
+});
 test('fixed-slot label rendering ignores moving connector offsets but retains real UI changes',()=>{
   const a={id:'a',position:[1,2,3],offsetX:12,offsetY:0,leavingAt:null,labelPlacement:{x:200,y:300}};
   assert.equal(sameStarLabels([a],[{...a,offsetX:-10,offsetY:30}]),true);
