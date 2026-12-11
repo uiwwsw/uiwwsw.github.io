@@ -8,6 +8,12 @@ import {
   distantStreak,
   createStreakSchedule,
 } from "../utils/ambientMotion.js";
+import {
+  createPassingStars,
+  PASSING_AHEAD,
+  PASSING_DEPTH,
+  PASSING_TRAVEL,
+} from "../utils/passingStars.js";
 
 const ignoreRaycast = () => {};
 const dustVertex = `
@@ -49,12 +55,46 @@ const dustFragment = `
     #include <colorspace_fragment>
   }
 `;
+const passingVertex = `
+  attribute float aSize;
+  attribute float aPhase;
+  uniform float uTravel;
+  uniform float uTime;
+  uniform float uPixelRatio;
+  uniform float uOpacity;
+  varying vec3 vColor;
+  varying float vAlpha;
+  void main() {
+    float depth = mod(position.z + uTravel + uTime * .35, ${PASSING_DEPTH.toFixed(1)}) - ${(PASSING_DEPTH * PASSING_AHEAD).toFixed(1)};
+    vec3 p = cameraPosition + vec3(position.xy, depth);
+    vec4 view = viewMatrix * vec4(p, 1.);
+    gl_Position = projectionMatrix * view;
+    float range = max(1., -view.z);
+    gl_PointSize = clamp(aSize * 150. / range, 1.1, 9.) * uPixelRatio;
+    // They rise out of the distance and are gone as they slip past.
+    float far = 1. - smoothstep(${(PASSING_DEPTH * 0.5).toFixed(1)}, ${(PASSING_DEPTH * PASSING_AHEAD).toFixed(1)}, -depth);
+    float near = smoothstep(1.5, 9., -view.z);
+    vAlpha = far * near * (.5 + .14 * sin(aPhase + uTime * .6)) * uOpacity;
+    vColor = color;
+  }
+`;
+const passingFragment = `
+  varying vec3 vColor;
+  varying float vAlpha;
+  void main() {
+    float radius = length(gl_PointCoord - .5) * 2.;
+    float light = pow(max(0., 1. - radius), 2.6);
+    gl_FragColor = vec4(vColor, light * vAlpha);
+    #include <colorspace_fragment>
+  }
+`;
 
 export default React.memo(function AmbientSpace({
   visitSeed = 0,
   paused,
   compact,
   journeyRef,
+  assemblyRef,
   diagnostics,
   onDiagnostics,
 }) {
@@ -67,6 +107,19 @@ export default React.memo(function AmbientSpace({
   const field = useMemo(
     () => createDustField(compact, visitSeed),
     [compact, visitSeed],
+  );
+  const passing = useMemo(
+    () => createPassingStars(compact, visitSeed),
+    [compact, visitSeed],
+  );
+  const passingUniforms = useMemo(
+    () => ({
+      uTravel: { value: 0 },
+      uTime: { value: 0 },
+      uPixelRatio: { value: 1 },
+      uOpacity: { value: 0 },
+    }),
+    [],
   );
   const schedule = useMemo(() => createStreakSchedule(visitSeed), [visitSeed]);
   const dustUniforms = useMemo(
@@ -85,6 +138,11 @@ export default React.memo(function AmbientSpace({
     dustUniforms.uTime.value = time.current;
     dustUniforms.uOpacity.value = 1 - focus;
     dustUniforms.uPixelRatio.value = Math.min(gl.getPixelRatio(), 2);
+    passingUniforms.uTravel.value = journeyRef.current.distance * PASSING_TRAVEL;
+    passingUniforms.uTime.value = time.current;
+    passingUniforms.uPixelRatio.value = dustUniforms.uPixelRatio.value;
+    // Nothing overtakes a traveller still standing on the Moon.
+    passingUniforms.uOpacity.value = (1 - focus) * (assemblyRef?.current.departure.takeoff ?? 1);
     const passage = distantStreak(time.current, schedule);
     reportTime.current = advanceAmbientTime(reportTime.current, delta, false);
     if (diagnostics && reportTime.current - lastReport.current > 1) {
@@ -142,6 +200,23 @@ export default React.memo(function AmbientSpace({
           fragmentShader={dustFragment}
           uniforms={dustUniforms}
           transparent
+          depthWrite={false}
+          blending={THREE.AdditiveBlending}
+        />
+      </points>
+      <points raycast={ignoreRaycast} frustumCulled={false}>
+        <bufferGeometry>
+          <bufferAttribute attach="attributes-position" args={[passing.positions, 3]} />
+          <bufferAttribute attach="attributes-color" args={[passing.colors, 3]} />
+          <bufferAttribute attach="attributes-aSize" args={[passing.sizes, 1]} />
+          <bufferAttribute attach="attributes-aPhase" args={[passing.phases, 1]} />
+        </bufferGeometry>
+        <shaderMaterial
+          vertexShader={passingVertex}
+          fragmentShader={passingFragment}
+          uniforms={passingUniforms}
+          transparent
+          vertexColors
           depthWrite={false}
           blending={THREE.AdditiveBlending}
         />

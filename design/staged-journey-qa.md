@@ -44,3 +44,11 @@ Apple's iPhone 17 and AirPods Pro pages pin sections with `position: sticky` ins
 - Station date captions stay up for at least 1.4 seconds once shown; they are cut short on arrival and on the way back to the Moon.
 - The Moon-to-Earth slider is hidden until it has keyboard focus; the page scrollbar shows the position.
 - Not tested on a real phone or trackpad.
+
+## Leaving the Moon, and what passes on the way
+
+- The ground now reaches past the horizon with the same vertex budget: the mesh keeps its spacing around the landing site and stretches outward. It bends as a small world would, and far basins and dark seas appear only from above. The landing site itself is unchanged.
+- During the climb the gaze drops to the ground falling away, then lifts to the Earth. Once under way the Moon keeps sinking out of the bottom of the frame and is gone before the first stars.
+- A layer of small lights slides back through a box around the camera as the journey advances, so they pass as fast as the page is scrolled and stop when it stops. None sits on the line of flight.
+- The deep sky has red hydrogen knots along the band, a few plainly orange and blue stars, and one colour multiplier that takes it from cold in the Moon's sky to warm near the Earth.
+- Checked in the production build at 1024 wide and at 375 wide. With the pane in view the flight held 16.4–17.1 ms a frame; the climb itself could not be timed because the pane was throttled in the background.

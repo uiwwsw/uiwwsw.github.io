@@ -24,12 +24,16 @@ export function lunarDeparture(progress) {
     takeoffCaption: openingEase(.59, .69, p) * (1 - openingEase(.87, 1, p)),
   };
 }
+export const LIFTOFF_GLANCE = 34;
 export function departurePose(progress, compact = false) {
   const { landing, takeoff } = lunarDeparture(progress);
   const end = flightPose(0, compact);
   // Descend to eye height, settle, then climb into the exact flight origin.
+  // On the way up the gaze drops to the ground falling away, and only then
+  // lifts to the Earth: that is what makes the climb read as leaving.
+  const glance = 16 * takeoff * takeoff * (1 - takeoff) * (1 - takeoff);
   return {
     position: [end.position[0], 2 + (1 - landing) * 24 + takeoff * (end.position[1] - 2), end.position[2]],
-    target: [end.target[0], -5 + landing * 12 + takeoff * (end.target[1] - 7), end.target[2]],
+    target: [end.target[0], -5 + landing * 12 + takeoff * (end.target[1] - 7) - glance * LIFTOFF_GLANCE, end.target[2]],
   };
 }

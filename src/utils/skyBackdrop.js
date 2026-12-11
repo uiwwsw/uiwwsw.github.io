@@ -21,7 +21,10 @@ function generateStars(compact, seed = 0) {
       Math.sin(azimuth) * Math.cos(latitude) * radius,
     );
     const warmth = random();
-    colors.push(0.67 + warmth * 0.3, 0.73 + warmth * 0.17, 0.9 - warmth * 0.15);
+    // Mostly pale, with the odd plainly orange giant and blue-white star.
+    if (warmth > 0.93) colors.push(1, 0.66, 0.42);
+    else if (warmth < 0.07) colors.push(0.58, 0.72, 1);
+    else colors.push(0.67 + warmth * 0.3, 0.73 + warmth * 0.17, 0.9 - warmth * 0.15);
     sizes.push(random() < 0.025 ? 4 + random() * 3 : 0.7 + random() * 2.1);
     phases.push(random() * 6.28);
   }
@@ -81,4 +84,13 @@ export function createBackgroundStarData(compact, visitSeed = 0) {
     for (const key of ["sizes", "phases"]) stars[key][id] = anchors[key][id];
   }
   return stars;
+}
+
+// The colour of the deep sky shifts over the trip: cold and silver in the
+// Moon's sky, warming toward the Earth. One multiplier, no extra drawing.
+const lerp = (a, b, t) => a + (b - a) * t;
+export function skyGrade(distance) {
+  const t = Math.min(1, Math.max(0, distance));
+  const ease = t * t * (3 - 2 * t);
+  return [lerp(0.82, 1.2, ease), lerp(0.96, 1, ease), lerp(1.22, 0.84, ease)];
 }
