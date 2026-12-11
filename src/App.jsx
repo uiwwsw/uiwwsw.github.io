@@ -37,6 +37,60 @@ import { shouldShowFlightGuide } from "./utils/flightGuide.js";
 import { arrangeVisitStars } from "./utils/visitSky.js";
 import { articlePath, updatePageSeo } from "./utils/seo.js";
 
+const ARTICLE_SKELETON = [
+  {
+    id: "skeleton-0",
+    topic: "engineering",
+    color: "currentColor",
+    publishedAt: "2026-01-01",
+    title: "글 제목이 들어갈 자리입니다",
+    summary: "글 요약이 두 줄 정도 들어갈 자리입니다. 실제 글이 오면 이 자리를 채웁니다.",
+  },
+  {
+    id: "skeleton-1",
+    topic: "essay",
+    color: "currentColor",
+    publishedAt: "2026-01-01",
+    title: "조금 더 긴 글 제목이 이 줄에 들어갑니다",
+    summary: "글 요약이 두 줄 정도 들어갈 자리입니다. 실제 글이 오면 이 자리를 채웁니다.",
+  },
+  {
+    id: "skeleton-2",
+    topic: "project",
+    color: "currentColor",
+    publishedAt: "2026-01-01",
+    title: "글 제목이 들어갈 자리입니다",
+    summary: "글 요약이 두 줄 정도 들어갈 자리입니다. 실제 글이 오면 이 자리를 채웁니다.",
+  },
+  {
+    id: "skeleton-3",
+    topic: "retrospective",
+    color: "currentColor",
+    publishedAt: "2026-01-01",
+    title: "조금 더 긴 글 제목이 이 줄에 들어갑니다",
+    summary: "글 요약이 두 줄 정도 들어갈 자리입니다. 실제 글이 오면 이 자리를 채웁니다.",
+  },
+];
+
+function ArticleRow({ article, onFollow }) {
+  return (
+    <a
+      className="article-row"
+      href={articlePath(article)}
+      onClick={(event) => onFollow(event, article)}
+    >
+      <span className="article-row-content">
+        <small style={{ color: article.color }}>
+          {TOPICS[article.topic].label}{" "}
+          <span>{formatDate(article.publishedAt)}</span>
+        </small>
+        <strong>{article.title}</strong>
+        <p>{article.summary}</p>
+      </span>
+    </a>
+  );
+}
+
 const UniverseScene = lazy(() => import("./components/UniverseScene"));
 const initialParams = new URLSearchParams(
   typeof window === "undefined" ? "" : window.location.search,
@@ -957,26 +1011,19 @@ export default function App({ initialHome, visitSeed = 0 } = {}) {
             aria-label={`검색 결과 ${activePage + 1}페이지`}
           >
             {pageArticles.map((article) => (
-              <a
-                className="article-row"
-                key={article.id}
-                href={articlePath(article)}
-                onClick={(event) => followArticle(event, article)}
-              >
-                <span className="article-row-content">
-                  <small style={{ color: article.color }}>
-                    {TOPICS[article.topic].label}{" "}
-                    <span>{formatDate(article.publishedAt)}</span>
-                  </small>
-                  <strong>{article.title}</strong>
-                  <p>{article.summary}</p>
-                </span>
-              </a>
+              <ArticleRow key={article.id} article={article} onFollow={followArticle} />
             ))}
-            {dataState === "loading" && (
-              <p className="empty-state" role="status">
-                이야기를 불러오는 중입니다.
-              </p>
+            {dataState === "loading" && pageArticles.length === 0 && (
+              <>
+                <p className="skeleton-status" role="status">
+                  이야기를 불러오는 중입니다.
+                </p>
+                <div data-skeleton="" inert="">
+                  {ARTICLE_SKELETON.map((article) => (
+                    <ArticleRow key={article.id} article={article} onFollow={noop} />
+                  ))}
+                </div>
+              </>
             )}
             {dataState === "error" && (
               <p className="empty-state">
