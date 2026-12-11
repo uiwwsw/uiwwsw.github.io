@@ -1426,3 +1426,20 @@ html[data-cut] .observatory::after {
     scroll-behavior: auto !important;
   }
 }
+
+/* Structure skeleton: render the real row with placeholder text inside [data-skeleton].
+   Every element whose text has no non-empty child elements becomes a bar the length of its placeholder text. */
+[data-skeleton] { pointer-events: none; user-select: none; }
+[data-skeleton] * { -webkit-text-fill-color: transparent; }
+[data-skeleton] :not(:empty):not(:has(*:not(:empty))) {
+  width: fit-content;
+  background: color-mix(in srgb, currentColor 13%, transparent) !important;
+  border-radius: 4px;
+  box-shadow: none !important;
+  max-width: 100%;
+  animation: structure-skeleton-pulse 1.4s ease-in-out infinite;
+}
+[data-skeleton] :is(svg, img, video, canvas) { visibility: hidden; }
+@keyframes structure-skeleton-pulse { 50% { opacity: .5; } }
+@media (prefers-reduced-motion: reduce) { [data-skeleton] :not(:empty):not(:has(*:not(:empty))) { animation: none; } }
+.skeleton-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
