@@ -12,7 +12,6 @@ import React, {
 } from "react";
 import { clamp, filterCatalog, formatDate, TOPICS } from "./utils/observatory";
 import {
-  AudioToggle,
   Icon,
   Panel,
   SceneBoundary,
@@ -147,7 +146,6 @@ export default function App({ initialHome, visitSeed = 0 } = {}) {
   const [sceneError, setSceneError] = useState(
     import.meta.env.DEV && initialParams.get("webgl") === "off",
   );
-  const [motionPaused, setMotionPaused] = useState(false);
   const [panel, setPanel] = useState(null);
   const [selected, setSelected] = useState(null);
   const [query, setQuery] = useState("");
@@ -159,7 +157,7 @@ export default function App({ initialHome, visitSeed = 0 } = {}) {
   const reducedMotion =
     useMedia("(prefers-reduced-motion: reduce)") ||
     (import.meta.env.DEV && initialParams.get("motion") === "reduce");
-  const paused = motionPaused || reducedMotion || !!panel || pageHidden;
+  const paused = reducedMotion || !!panel || pageHidden;
   const sectorGroups = useMemo(
     () => groupSectors(articles, sectors),
     [articles, sectors],
@@ -181,7 +179,7 @@ export default function App({ initialHome, visitSeed = 0 } = {}) {
     // other sectors start with it already lit.
     rise: hasOpening,
     signal: home && !sceneError,
-    reducedMotion: reducedMotion || motionPaused,
+    reducedMotion,
   });
   const currentDistance = useCallback(() => {
     const journey = journeyRef.current;
@@ -609,11 +607,9 @@ export default function App({ initialHome, visitSeed = 0 } = {}) {
       onPointerDownCapture={(event) => {
         if (event.pointerType === "touch" || event.pointerType === "mouse")
           setGuidePointer(event.pointerType);
-        if (!event.target.closest(".flight-help")) setGuideRequested(false);
+        setGuideRequested(false);
       }}
-      onKeyDownCapture={(event) => {
-        if (!event.target.closest(".flight-help")) setGuideRequested(false);
-      }}
+      onKeyDownCapture={() => setGuideRequested(false)}
       onWheelCapture={(event) => {
         if (guideRequested && !event.ctrlKey) setGuideRequested(false);
         dismissNavigation();
@@ -671,7 +667,7 @@ export default function App({ initialHome, visitSeed = 0 } = {}) {
                 onSeek={navigateToStar}
                 navigation={navigation}
                 paused={paused}
-                reducedMotion={reducedMotion || motionPaused}
+                reducedMotion={reducedMotion}
                 compact={compact}
                 onReady={ready}
                 revealed={sceneReady}
@@ -871,55 +867,6 @@ export default function App({ initialHome, visitSeed = 0 } = {}) {
                 </option>
               ))}
             </select>
-          )}
-          <button
-            className="icon-button flight-help"
-            data-flight-control
-            aria-label="우주 조작 안내"
-            title={guideVisible ? "조작 안내 닫기" : "조작 안내 보기"}
-            aria-controls="flight-guide"
-            aria-describedby={guideVisible ? "flight-guide-copy" : undefined}
-            aria-expanded={guideVisible}
-            disabled={!sceneReady || !assembled || sceneError || dataState === "error"}
-            onClick={() => setGuideRequested(!guideVisible)}
-          >
-            <Icon name="help" size={17} />
-          </button>
-          <AudioToggle />
-          <button
-            className="icon-button"
-            onClick={() => centerFlightInput(inputRef.current)}
-            aria-label="시점 중앙으로"
-            title="시점 중앙으로"
-          >
-            <Icon name="compass" size={17} />
-          </button>
-          <button
-            className="icon-button"
-            onClick={() => setMotionPaused((value) => !value)}
-            aria-pressed={motionPaused || reducedMotion}
-            aria-label={motionPaused ? "움직임 재생" : "움직임 줄이기"}
-            disabled={reducedMotion}
-            title={
-              reducedMotion
-                ? "시스템의 동작 줄이기 설정 적용 중"
-                : "움직임 켜기 / 끄기"
-            }
-          >
-            <Icon
-              name={motionPaused || reducedMotion ? "play" : "pause"}
-              size={17}
-            />
-          </button>
-          {exploring && (
-            <button
-              className="icon-button"
-              onClick={returnHome}
-              aria-label="달로 돌아가기"
-              title="달로 돌아가기"
-            >
-              <Icon name="moon" size={17} />
-            </button>
           )}
         </div>
       </footer>

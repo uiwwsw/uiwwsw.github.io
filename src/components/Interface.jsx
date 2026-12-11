@@ -1,19 +1,7 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import React, { useLayoutEffect, useRef } from "react";
 
 export function Icon({ name, size = 18, ...props }) {
   const paths = {
-    help: (
-      <>
-        <circle cx="12" cy="12" r="9" />
-        <path d="M9.5 9a2.5 2.5 0 1 1 4 2c-1 .65-1.5 1-1.5 2M12 16h.01" />
-      </>
-    ),
-    compass: (
-      <>
-        <circle cx="12" cy="12" r="9" />
-        <path d="m16 8-2.5 5.5L8 16l2.5-5.5Z" />
-      </>
-    ),
     arrow: (
       <>
         <path d="M5 12h14M13 6l6 6-6 6" />
@@ -33,23 +21,6 @@ export function Icon({ name, size = 18, ...props }) {
       <>
         <circle cx="10.5" cy="10.5" r="6.5" />
         <path d="m16 16 4 4" />
-      </>
-    ),
-    moon: <path d="M20.5 13A8.5 8.5 0 0 1 11 3.5 8.5 8.5 0 1 0 20.5 13Z" />,
-    pause: (
-      <>
-        <path d="M9 5v14M15 5v14" />
-      </>
-    ),
-    play: <path d="m9 5 10 7-10 7Z" />,
-    sound: (
-      <>
-        <path d="m11 4-5 4H3v8h3l5 4Z M15 8a6 6 0 0 1 0 8M18 5a10 10 0 0 1 0 14" />
-      </>
-    ),
-    muted: (
-      <>
-        <path d="m11 4-5 4H3v8h3l5 4Z M16 9l5 6m0-6-5 6" />
       </>
     ),
     star: (
@@ -127,68 +98,6 @@ export function Panel({ name, title, onClose, children, className = "" }) {
         {children}
       </div>
     </dialog>
-  );
-}
-
-export function AudioToggle() {
-  const [active, setActive] = useState(false);
-  const [unavailable, setUnavailable] = useState(false);
-  const audio = useRef(null);
-  useEffect(
-    () => () => {
-      audio.current?.close();
-    },
-    [],
-  );
-  async function toggle() {
-    try {
-      if (!audio.current) {
-        const AudioContext = window.AudioContext || window.webkitAudioContext;
-        if (!AudioContext) {
-          setUnavailable(true);
-          return;
-        }
-        const context = new AudioContext();
-        audio.current = context;
-        const output = context.createGain();
-        output.gain.value = 0.035;
-        output.connect(context.destination);
-        [55, 82.41, 110, 164.81].forEach((frequency, index) => {
-          const oscillator = context.createOscillator();
-          const gain = context.createGain();
-          oscillator.type = "sine";
-          oscillator.frequency.value = frequency;
-          gain.gain.value = 0.7 / (index + 1);
-          oscillator.connect(gain).connect(output);
-          oscillator.start();
-        });
-      }
-      if (active) await audio.current.suspend();
-      else await audio.current.resume();
-      setActive(!active);
-    } catch {
-      setUnavailable(true);
-    }
-  }
-  return (
-    <button
-      className={`icon-button sound-button ${active ? "is-on" : ""}`}
-      onClick={toggle}
-      aria-pressed={active}
-      disabled={unavailable}
-      aria-label={
-        unavailable
-          ? "이 브라우저에서는 소리를 지원하지 않습니다"
-          : active
-            ? "우주 소리 끄기"
-            : "우주 소리 켜기"
-      }
-    >
-      <Icon name={active ? "sound" : "muted"} size={16} />
-      <span>
-        {unavailable ? "소리 지원 안 됨" : active ? "소리 켜짐" : "소리 꺼짐"}
-      </span>
-    </button>
   );
 }
 
