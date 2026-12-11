@@ -162,3 +162,25 @@ test("idle dust has visible-scale motion in both opening camera frustums", () =>
     assert.ok(moving >= (compact ? 12 : 50), `${moving} moving dust points`);
   }
 });
+
+test("passing lights slide back with the journey and keep the line of flight clear", async () => {
+  const { createPassingStars, passingDepth, passingBudget, PASSING_DEPTH, PASSING_AHEAD } = await import("../src/utils/passingStars.js");
+  for (const compact of [false, true]) {
+    const field = createPassingStars(compact, 7);
+    assert.deepEqual(createPassingStars(compact, 7), field);
+    assert.notDeepEqual(createPassingStars(compact, 8).positions, field.positions);
+    assert.equal(field.sizes.length, passingBudget(compact));
+    for (let i = 0; i < field.sizes.length; i++) {
+      const [x, y, z] = field.positions.subarray(i * 3, i * 3 + 3);
+      assert.ok(Math.hypot(x, y / 0.62) >= 5 - 1e-4, "nothing sits on the line of flight");
+      assert.ok(z >= 0 && z < PASSING_DEPTH);
+    }
+  }
+  // Scrolling forward brings a light toward the camera; back undoes it.
+  assert.ok(passingDepth(10, 20) > passingDepth(10, 0));
+  assert.equal(passingDepth(10, 20), passingDepth(30, 0));
+  for (const travel of [0, 77, 519.5]) {
+    const depth = passingDepth(42, travel);
+    assert.ok(depth >= -PASSING_DEPTH * PASSING_AHEAD && depth < PASSING_DEPTH * (1 - PASSING_AHEAD));
+  }
+});

@@ -21,6 +21,10 @@ import {
 } from "../utils/worldAssembly.js";
 import {
   createLunarCraters,
+  createLunarPlains,
+  lunarCurve,
+  lunarFalloff,
+  lunarGround,
   lunarHeight,
   lunarSegments,
 } from "../utils/lunarTerrain.js";
@@ -371,6 +375,9 @@ const lunarFragment = `
     float daylight = smoothstep(0.0, 0.3, dawn);
     vec3 fine = texture2D(detail, vWorld.xz * 0.085).rgb;
     vec3 broad = texture2D(detail, vWorld.zx * 0.019 + 0.37).rgb;
+    // Dark basalt seas and pale highlands, seen only from far above.
+    float sea = texture2D(detail, vWorld.xz * 0.0031 + 0.61).b;
+    float afar = smoothstep(70.0, 260.0, distance(vWorld.xz, vec2(0.0, 32.0)));
     float range = distance(cameraPosition, vWorld);
     float crisp = 1.0 - smoothstep(30.0, 150.0, range);
     vec3 n = normalize(
@@ -380,7 +387,8 @@ const lunarFragment = `
     );
     float light = max(dot(n, sun), 0.0);
     float relief = max(dot(normalize(vNormal), sun), 0.0);
-    float albedo = mix(0.84, 1.08, broad.b) * mix(0.93, 1.06, fine.b);
+    float albedo = mix(0.84, 1.08, broad.b) * mix(0.93, 1.06, fine.b) *
+      mix(1.0, mix(0.6, 1.1, smoothstep(0.4, 0.62, sea)), afar);
     vec3 dust = vec3(0.46, 0.45, 0.43) * albedo;
     vec3 warmth = mix(vec3(1.0, 0.78, 0.6), vec3(1.0), smoothstep(0.25, 0.9, dawn));
     vec3 color = dust * warmth * (pow(light, 0.9) * 1.4 * smoothstep(0.0, 0.12, relief + 0.04)) * daylight;
@@ -391,12 +399,16 @@ const lunarFragment = `
     #include <colorspace_fragment>
   }
 `;
-export const LunarSurface = React.memo(function LunarSurface({ compact, assemblyRef }) {
+export const LunarSurface = React.memo(function LunarSurface({ compact, assemblyRef, journeyRef }) {
   const { gl } = useThree();
   const ground = useRef();
   const lastCulling = useRef(null);
   useFrame(() => {
     uniforms.dawn.value = assemblyRef.current.departure.dawn;
+    // Once the traveller is on the way, the Moon keeps dropping away below.
+    const away = lunarFalloff(journeyRef.current.distance);
+    ground.current.position.y = -away.drop;
+    ground.current.visible = away.visible;
     const cull = assemblyRef.current.phase === "done";
     if (lastCulling.current === cull) return;
     ground.current.frustumCulled = cull;
@@ -404,6 +416,7 @@ export const LunarSurface = React.memo(function LunarSurface({ compact, assembly
   }, -1);
   const geometry = useMemo(() => {
     const craters = createLunarCraters();
+    const plains = createLunarPlains();
     const geometry = new THREE.PlaneGeometry(
       260,
       220,
@@ -412,11 +425,10 @@ export const LunarSurface = React.memo(function LunarSurface({ compact, assembly
     geometry.rotateX(-Math.PI / 2);
     geometry.translate(0, 0, 30);
     const positions = geometry.attributes.position;
-    for (let i = 0; i < positions.count; i++)
-      positions.setY(
-        i,
-        lunarHeight(positions.getX(i), positions.getZ(i), craters),
-      );
+    for (let i = 0; i < positions.count; i++) {
+      const [x, z] = lunarGround(positions.getX(i) / 130, (positions.getZ(i) - 30) / 110);
+      positions.setXYZ(i, x, lunarHeight(x, z, craters, plains) + lunarCurve(x, z), z);
+    }
     geometry.computeVertexNormals();
     geometry.computeBoundingSphere();
     return geometry;

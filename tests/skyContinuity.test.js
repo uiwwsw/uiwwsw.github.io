@@ -79,3 +79,15 @@ test("the initial backdrop has no image request or Three dependency and keeps ma
     /paused=\{paused \|\| !revealed\}/,
   );
 });
+
+test("the sky warms from the Moon to the Earth without changing its brightness much", async () => {
+  const { skyGrade } = await import("../src/utils/skyBackdrop.js");
+  const start = skyGrade(0), end = skyGrade(1);
+  assert.ok(start[2] > start[0] && end[0] > end[2]);
+  assert.deepEqual(skyGrade(-1), start);
+  assert.deepEqual(skyGrade(2), end);
+  for (let i = 0; i <= 20; i++) {
+    const [r, g, b] = skyGrade(i / 20);
+    assert.ok(Math.abs((r + g + b) / 3 - 1) < .03);
+  }
+});

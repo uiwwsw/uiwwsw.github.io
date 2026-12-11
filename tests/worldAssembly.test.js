@@ -4,7 +4,7 @@ import { PerspectiveCamera, Vector3 } from "three";
 import { lunarDeparture, departurePose } from "../src/utils/lunarDeparture.js";
 import { createWorldAssembly, scrubWorldAssembly, worldAssemblyLayout, assemblyEarthPosition } from "../src/utils/worldAssembly.js";
 import { flightPose, earthPosition, EARTH_RADIUS } from "../src/utils/observatory.js";
-import { createLunarCraters, lunarHeight, lunarSegments } from "../src/utils/lunarTerrain.js";
+import { createLunarCraters, createLunarPlains, lunarCurve, lunarFalloff, lunarGround, lunarHeight, lunarSegments, LUNAR_RADIUS, LUNAR_REACH } from "../src/utils/lunarTerrain.js";
 
 test("logo-only opening lands, holds at eye level, then lifts off into the flight route", () => {
   assert.equal(lunarDeparture(0).veil,1);
@@ -77,4 +77,47 @@ test("the lunar ridge and mobile geometry budget remain deterministic", () => {
       const y = lunarHeight(x, z, craters);
       assert.ok(Number.isFinite(y) && y > -25 && y < 0);
     }
+});
+
+test("the climb looks down at the ground and ends on the flight view", () => {
+  for (const compact of [false, true]) {
+    const landed = departurePose(.54, compact), end = flightPose(0, compact);
+    const pitch = (pose) => Math.atan2(pose.target[1] - pose.position[1], pose.position[2] - pose.target[2]);
+    let lowest = Infinity, previous = departurePose(.55, compact);
+    for (let i = 551; i <= 1000; i++) {
+      const pose = departurePose(i / 1000, compact);
+      lowest = Math.min(lowest, pitch(pose));
+      assert.ok(Math.abs(pitch(pose) - pitch(previous)) < .01, "the gaze never snaps");
+      previous = pose;
+    }
+    assert.ok(lowest < -.2, "the ground is in view on the way up");
+    assert.ok(Math.abs(pitch(departurePose(.55, compact)) - pitch(landed)) < 1e-9);
+    assert.deepEqual(departurePose(1, compact), end);
+  }
+});
+
+test("the ground reaches past the horizon and falls away once under way", () => {
+  // Same spacing around the landing site, stretched only far from it.
+  assert.deepEqual(lunarGround(0, 0), [0, 30]);
+  assert.ok(Math.abs(lunarGround(.3, .3)[0] - 39) < .2);
+  assert.deepEqual(lunarGround(1, 1), [LUNAR_REACH[0], 30 + LUNAR_REACH[1]]);
+  assert.deepEqual(lunarGround(-1, -1), [-LUNAR_REACH[0], 30 - LUNAR_REACH[1]]);
+  // From the top of the climb the horizon is nearer than the edge of the mesh.
+  const height = flightPose(0).position[1] + 10;
+  assert.ok(Math.sqrt(2 * LUNAR_RADIUS * height) < LUNAR_REACH[1] - 32);
+  assert.ok(Math.abs(lunarCurve(0, 32)) < 1e-12);
+  assert.ok(lunarCurve(0, 132) > -4, "the landing view stays level");
+  const craters = createLunarCraters(), plains = createLunarPlains();
+  assert.deepEqual(createLunarPlains(), plains);
+  for (let x = -100; x <= 100; x += 10)
+    for (let z = -70; z <= 96; z += 10)
+      assert.equal(lunarHeight(x, z, craters, plains), lunarHeight(x, z, craters), "the landing site is untouched");
+  assert.deepEqual(lunarFalloff(0), { drop: 0, visible: true });
+  assert.equal(lunarFalloff(.5).visible, false);
+  let drop = 0;
+  for (let i = 1; i <= 30; i++) {
+    const next = lunarFalloff(i / 1000).drop;
+    assert.ok(next > drop);
+    drop = next;
+  }
 });

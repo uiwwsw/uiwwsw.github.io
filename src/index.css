@@ -425,6 +425,8 @@ html[data-cut] .observatory::after {
 }
 .chapter-liftoff {
   top: 50%;
+  /* The sunlit ground passes behind this line during the climb. */
+  text-shadow: 0 1px 14px rgba(0, 0, 0, 0.6), 0 2px 56px rgba(0, 0, 0, 0.8);
   opacity: var(--opening-takeoffCaption);
   transform: translateY(calc(-50% + (0.5 - var(--opening-takeoffCaption)) * 28px));
 }

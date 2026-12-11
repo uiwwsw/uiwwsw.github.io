@@ -16,7 +16,7 @@ import { signalFlightPose, earthFocusFov } from "../utils/secretSignal.js";
 import { clamp, flightPose, earthPosition } from "../utils/observatory";
 import { elasticLook, relaxFlightLook } from "../utils/flightInput.js";
 import { corridorStars } from "../utils/flightCorridor.js";
-import { createBackgroundStarData } from "../utils/skyBackdrop.js";
+import { createBackgroundStarData, skyGrade } from "../utils/skyBackdrop.js";
 import { createSceneStartup } from "../utils/sceneStartup.js";
 import {
   createWorldAssembly,
@@ -71,8 +71,12 @@ const skyBake = `
     float band = exp(-pow((d.y - d.x * .45 - .1 + cloud * .12) * 4.2, 2.));
     float lanes = smoothstep(.34, .78, fbm(d * 13. + cloud * 3.5));
     float glow = band * (.35 + lanes * .9);
-    vec3 tint = mix(vec3(.05, .085, .15), vec3(.15, .105, .1), smoothstep(.35, .7, cloud));
-    gl_FragColor = vec4(tint * glow * .95, 1.);
+    vec3 tint = mix(vec3(.05, .09, .17), vec3(.17, .115, .1), smoothstep(.35, .7, cloud));
+    // Glowing hydrogen where stars are forming: a few deep-red knots along
+    // the band, as in long exposures of the real one.
+    float knots = smoothstep(.62, .8, fbm(d * 7.5 + 31.)) * band;
+    vec3 color = tint * glow * 1.15 + vec3(.2, .035, .06) * knots * (.4 + lanes);
+    gl_FragColor = vec4(color, 1.);
   }
 `;
 const DeepSky = React.memo(function DeepSky({ journeyRef, compact }) {
@@ -105,11 +109,16 @@ const DeepSky = React.memo(function DeepSky({ journeyRef, compact }) {
   }, [gl, compact]);
   useEffect(() => () => map.dispose(), [map]);
   const uniforms = useMemo(
-    () => ({ uSky: { value: map.texture }, uFocus: { value: 0 } }),
+    () => ({
+      uSky: { value: map.texture },
+      uFocus: { value: 0 },
+      uGrade: { value: new THREE.Vector3(1, 1, 1) },
+    }),
     [map],
   );
   useFrame(() => {
     uniforms.uFocus.value = journeyRef.current.focus;
+    uniforms.uGrade.value.fromArray(skyGrade(journeyRef.current.distance));
   });
   return (
     // Render the opaque sky after the planet and terrain so depth testing can
@@ -125,7 +134,8 @@ const DeepSky = React.memo(function DeepSky({ journeyRef, compact }) {
           varying vec2 vUv;
           uniform sampler2D uSky;
           uniform float uFocus;
-          void main() { gl_FragColor = vec4(texture2D(uSky, vUv).rgb * (1. - uFocus * .94), 1.); }
+          uniform vec3 uGrade;
+          void main() { gl_FragColor = vec4(texture2D(uSky, vUv).rgb * uGrade * (1. - uFocus * .94), 1.); }
         `}
       />
     </mesh>
@@ -524,6 +534,7 @@ export default function UniverseScene({
         paused={paused || !revealed}
         compact={compact}
         journeyRef={journeyRef}
+        assemblyRef={assemblyRef}
         diagnostics={diagnostics}
         onDiagnostics={onAmbientDiagnostics}
       />
@@ -540,6 +551,7 @@ export default function UniverseScene({
         {sector.id === "home" && (
           <LunarSurface
             assemblyRef={assemblyRef}
+            journeyRef={journeyRef}
             compact={compact}
           />
         )}
