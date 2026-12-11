@@ -338,6 +338,12 @@ export default function ArticleSky({
       labelInteraction.current.locked = false;
       pointerLabel.current = null;
       keyboardLabel.current = null;
+      // A pointer that is only resting there must not claim the title again on
+      // the next layout pass, or scrolling could never take it away. It counts
+      // again once it moves.
+      pointer.current = null;
+      pointerOverLabel.current = null;
+      setHovered(null);
     }
     // Use the actual camera depth, not its scroll target, during a flight.
     const viewProgress = clamp((32 + sector.origin[2] - camera.position.z) / 160);

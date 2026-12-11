@@ -58,3 +58,14 @@ test('approaching a title protects it before hover and uses a wider exit boundar
   assert.equal(approachingStarLabel(labels,{x:110,y:110},null),null);
   assert.equal(approachingStarLabel(labels,{x:180,y:240},null,true),'a');
 });
+
+test('scrolling lets go of a title under a resting pointer',async()=>{
+  const fs=await import('node:fs');
+  const sky=fs.readFileSync(new URL('../src/components/ArticleSky.jsx',import.meta.url),'utf8');
+  const release=sky.slice(sky.indexOf('labelInteraction.current.progress !== journey.target'),sky.indexOf('// Use the actual camera depth'));
+  // Without forgetting the pointer, the next layout pass finds it still near
+  // the title and pins the title again, for as long as the wheel turns.
+  assert.match(release,/pointerLabel\.current = null/);
+  assert.match(release,/pointer\.current = null/);
+  assert.match(release,/pointerOverLabel\.current = null/);
+});
