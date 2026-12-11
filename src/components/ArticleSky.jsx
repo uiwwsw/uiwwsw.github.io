@@ -18,6 +18,7 @@ import {
   sameStarLabels,
   createStarLabelMemory,
   approachingStarLabel,
+  LABEL_FADE_SECONDS,
 } from "../utils/starSelection.js";
 import {
   STAR_NEAR,
@@ -99,14 +100,14 @@ function glowTexture() {
   return new THREE.CanvasTexture(canvas);
 }
 
-function DepthConnector({ item, registry }) {
+function DepthConnector({ item, registry, quick }) {
   const line = useRef(), dot = useRef(), previous = useRef({});
   React.useLayoutEffect(() => {
     registry.current.set(item.id, { item, line:line.current, dot:dot.current, previous:previous.current });
     return () => registry.current.delete(item.id);
   }, [item, registry]);
-  return <svg className="star-connector" aria-hidden="true" width="1" height="1">
-    <line ref={line} /><circle ref={dot} r="3" />
+  return <svg className={`star-connector ${quick ? "is-pointer-revealed" : ""}`} aria-hidden="true" width="1" height="1">
+    <line ref={line} pathLength="1" /><circle ref={dot} r="3" />
   </svg>;
 }
 
@@ -125,17 +126,18 @@ const StarLabels=React.memo(function StarLabels({
             pointerEvents:
               !selected && !focusing && item.leavingAt === null ? "auto" : "none",
             opacity: selected || focusing || item.leavingAt !== null ? 0 : 1,
-            transition: "opacity 0.45s ease",
+            transition: `opacity ${LABEL_FADE_SECONDS}s ease`,
           }}
         >
-          {item.labelPlacement ? <DepthConnector item={item} registry={registry} /> : (
+          {item.labelPlacement ? <DepthConnector item={item} registry={registry} quick={pointerRevealed} /> : (
           <svg
-            className="star-connector"
+            className={`star-connector ${pointerRevealed ? "is-pointer-revealed" : ""}`}
             aria-hidden="true"
             width="1"
             height="1"
           >
             <line
+              pathLength="1"
               x1="0"
               y1="0"
               x2={

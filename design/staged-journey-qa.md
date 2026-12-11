@@ -52,3 +52,10 @@ Apple's iPhone 17 and AirPods Pro pages pin sections with `position: sticky` ins
 - A layer of small lights slides back through a box around the camera as the journey advances, so they pass as fast as the page is scrolled and stop when it stops. None sits on the line of flight.
 - The deep sky has red hydrogen knots along the band, a few plainly orange and blue stars, and one colour multiplier that takes it from cold in the Moon's sky to warm near the Earth.
 - Checked in the production build at 1024 wide and at 375 wide. With the pane in view the flight held 16.4–17.1 ms a frame; the climb itself could not be timed because the pane was throttled in the background.
+
+## A quiet lower edge, and titles that take their time
+
+- The round controls under the scene are gone. The help button's enlarged hit area was positioned against the whole bar, so it sat on top of every control beside it and none of them could be pressed. Rather than repair it, the row was removed: the guide already shows by itself after a quiet moment, the hum was four sine tones nobody asked for, the system's reduced-motion setting covers the pause, and the logo already returns to the Moon and recenters the view.
+- The travel slider stays for keyboards and assistive technology and still shows only on focus. The sector picker stays and appears only when another sector has articles.
+- A title now arrives in two beats: the leader is drawn from the star to the title (0.7 s), then the words settle in (0.9 s, starting 0.3 s later). It leaves in 0.9 s instead of 0.45 s. The fade lives on the wrapper alone; the title used to fade as well, and the two multiplied into something much shorter than either.
+- Titles revealed by pointing at a star keep their quick 0.12 s entrance.

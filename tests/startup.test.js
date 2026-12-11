@@ -108,12 +108,7 @@ test("the real App prerenders without browser globals, WebGL or a replacement re
       assert.equal($(".intro h1").length, 1);
       assert.equal($(".flight-deck").length, 1);
       assert.equal($("#flight-guide[aria-hidden='true'][inert]").length, 1);
-      assert.equal(
-        $(
-          ".flight-help[aria-controls='flight-guide'][aria-expanded='false'][disabled]",
-        ).length,
-        1,
-      );
+      assert.equal($(".flight-deck button").length, 0);
       assert.equal($(".static-fallback, canvas, dialog").length, 0);
       assert.equal($(".opening-sky[aria-hidden='true']").length, 1);
       assert.equal($(".opening-stars-wide circle").length, 96);

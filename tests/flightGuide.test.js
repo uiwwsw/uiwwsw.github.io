@@ -88,14 +88,15 @@ test("guide cannot consume sky input or introduce an entry dependency, timer or 
   assert.match(css, /env\(safe-area-inset-bottom\)/);
   assert.match(css, /max-height: 520px/);
   assert.match(css, /max-height: 380px/);
-  assert.match(css, /inset: -26px -10px -4px/);
+  // Its old button's oversized hit area covered every control beside it.
+  assert.doesNotMatch(css, /flight-help/);
   assert.doesNotMatch(
     component,
     /three|onPointer|onWheel|setTimeout|setInterval|localStorage|sessionStorage/,
   );
 });
 
-test("App uses pointer capability and actual touch, dismisses on exploration and provides a keyboard help toggle", () => {
+test("App uses pointer capability and actual touch, dismisses on exploration and has no button of its own", () => {
   const app = read("src/App.jsx");
   assert.match(app, /useMedia\("\(pointer: coarse\)"\)/);
   assert.match(app, /onPointerDownCapture/);
@@ -117,14 +118,9 @@ test("App uses pointer capability and actual touch, dismisses on exploration and
       ),
     );
   assert.match(app, /onChange=\{\(event\) => \{\s*manualInput\(\)/);
-  assert.match(app, /aria-controls="flight-guide"/);
-  assert.match(
-    app,
-    /aria-describedby=\{guideVisible \? "flight-guide-copy"/,
-  );
-  assert.match(app, /aria-expanded=\{guideVisible\}/);
-  assert.match(app, /setGuideRequested\(!guideVisible\)/);
-  assert.match(app, /className="icon-button flight-help"\s*data-flight-control/);
+  // The guide shows by itself after a quiet moment. It has no button: the
+  // row of round controls it lived in was removed with the hum and the rest.
+  assert.doesNotMatch(app, /flight-help|AudioToggle|motionPaused/);
 });
 
 function idleFixture() {

@@ -104,7 +104,8 @@ export function packStarLabels(
   return kept;
 }
 
-export const LABEL_FADE_SECONDS = 0.45;
+// A title is read, not flashed: it leaves about as slowly as it arrived.
+export const LABEL_FADE_SECONDS = 0.9;
 export function transitionStarLabels(
   previous,
   desired,

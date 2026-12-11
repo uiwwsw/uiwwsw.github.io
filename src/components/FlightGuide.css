@@ -90,25 +90,6 @@
     transform: translate(var(--finger-x), var(--finger-y));
   }
 }
-.flight-labels .flight-help {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 11px;
-  line-height: 14px;
-  letter-spacing: 0.02em;
-  color: #c3ccd6;
-}
-/* A 44px hit area expands upward so it cannot cover the travel slider. */
-.flight-help::before {
-  content: "";
-  position: absolute;
-  inset: -26px -10px -4px;
-}
-.flight-help[aria-expanded="true"] {
-  color: var(--gold);
-}
 .bottom-credit.has-flight-guide > span:nth-child(2) {
   visibility: hidden;
 }
@@ -134,9 +115,6 @@
   .flight-guide-copy span {
     font-size: 10px;
     line-height: 13px;
-  }
-  .flight-labels .flight-help {
-    font-size: 10px;
   }
 }
 /* Short landscape screens use the empty strip below the header. Keep the
