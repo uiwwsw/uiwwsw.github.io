@@ -12,6 +12,8 @@ import {
   pageSeo,
   structuredData,
 } from "../src/utils/seo.js";
+import { groupSectors } from "../src/utils/skyRegistry.js";
+import { corridorStars } from "../src/utils/flightCorridor.js";
 import {
   PAGE_SIZE,
   renderSeoHead,
@@ -48,6 +50,24 @@ for (const article of articles) {
   if (paths.has(path))
     throw new Error(`Duplicate static article path: ${path}`);
   paths.add(path);
+}
+
+// Static readers get a deterministic view of the same corridor without JS.
+const index = JSON.parse(await readFile(new URL("src/data/velog-index.json", root), "utf8"));
+const skies = new Map();
+for (const group of groupSectors(index.articles, index.sectors)) {
+  const route = corridorStars(group.articles, group, false);
+  for (const star of route) {
+    const nearby = route
+      .filter(other => other.id !== star.id)
+      .map(other => {
+        const [x, y, z] = other.position.map((value, i) => value - star.position[i]);
+        return { x, y, distance: Math.hypot(x, y, z), color: other.color };
+      })
+      .sort((a, b) => a.distance - b.distance)
+      .slice(0, 12);
+    skies.set(star.id, { readAt: star.readAt, nearby });
+  }
 }
 
 const $ = load(await readFile(new URL("index.html", dist), "utf8"));
@@ -111,7 +131,7 @@ for (const article of articles) {
   const related = articles
     .filter((item) => item.id !== article.id && item.topic === article.topic)
     .slice(0, 3);
-  await writePage(articlePath(article), renderArticlePage(article, related));
+  await writePage(articlePath(article), renderArticlePage(article, related, skies.get(article.id)));
 }
 const archivePages = Math.max(1, Math.ceil(articles.length / PAGE_SIZE));
 for (let page = 1; page <= archivePages; page++)

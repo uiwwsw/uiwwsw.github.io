@@ -95,7 +95,16 @@ export function articleCards(articles) {
   return `<ol class="writing-list">${articles.map((article) => `<li><article><p class="reading-eyebrow">${escapeHtml(TOPICS[article.topic]?.label || "기록")} · ${dateMarkup(article)}</p><h2><a href="${articlePath(article)}">${escapeHtml(article.title)}</a></h2><p class="writing-summary">${escapeHtml(article.summary)}</p></article></li>`).join("\n")}</ol>`;
 }
 
-export function renderArticlePage(article, related = []) {
+function renderFlightOverlay(sky, color) {
+  if (!sky) return "";
+  const dots = sky.nearby.map(({ x, y, distance, color }) => {
+    const scale = 2 / (1 + distance / 45);
+    return `<i style="--x:${(x * scale).toFixed(2)}vmin;--y:${(-y * scale).toFixed(2)}vmin;color:${escapeHtml(color)}"></i>`;
+  }).join("");
+  return `<div class="flight-overlay" aria-hidden="true" style="--target-y:${(20 + sky.readAt * 60).toFixed(2)}%;color:${escapeHtml(color)}"><div class="flight-starfield">${dots}</div></div>`;
+}
+
+export function renderArticlePage(article, related = [], sky) {
   const seo = pageSeo(article);
   const schema = structuredData(article);
   schema["@graph"].push({
@@ -119,7 +128,8 @@ export function renderArticlePage(article, related = []) {
   return documentPage(
     seo,
     schema,
-    `<nav class="reading-breadcrumb" aria-label="현재 위치"><a href="/">작은 우주</a> / <a href="/writing/">모든 글</a> / <span>${escapeHtml(TOPICS[article.topic]?.label || "기록")}</span></nav>
+    `${renderFlightOverlay(sky, article.color)}
+<nav class="reading-breadcrumb" aria-label="현재 위치"><a href="/">작은 우주</a> / <a href="/writing/">모든 글</a> / <span>${escapeHtml(TOPICS[article.topic]?.label || "기록")}</span></nav>
 <article><header class="writing-heading"><p class="reading-eyebrow">${escapeHtml(TOPICS[article.topic]?.label || "기록")}</p><h1>${escapeHtml(article.title)}</h1><p class="writing-byline"><a href="/">윤창원 · 프론트엔드 개발자</a>${dateMarkup(article)}<span>${article.readingTime}분 읽기</span></p></header>
 <nav class="writing-actions" aria-label="이 글 읽기"><a href="/?article=${encodeURIComponent(article.id)}">우주에서 이 별 만나기 ↗</a><a href="${escapeHtml(article.link)}" target="_blank" rel="noreferrer">벨로그 원문 ↗</a></nav>
 <div class="static-article-body">${renderBlocks(article)}</div>

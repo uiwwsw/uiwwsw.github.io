@@ -1,3 +1,5 @@
+import { updateDepthConnector } from '../src/utils/depthConnector.js';
+import { PerspectiveCamera, Vector3 } from 'three';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { packStarLabels, createStarLabelMemory, transitionStarLabels, approachingStarLabel } from '../src/utils/starSelection.js';
@@ -68,4 +70,43 @@ test('scrolling lets go of a title under a resting pointer',async()=>{
   assert.match(release,/pointerLabel\.current = null/);
   assert.match(release,/pointer\.current = null/);
   assert.match(release,/pointerOverLabel\.current = null/);
+});
+
+test('rapid scrolling keeps a title clickable, then fades before admitting the latest band', () => {
+  const a = { id: 'a' }, b = { id: 'b' }, c = { id: 'c' };
+  let labels = transitionStarLabels([], [a], 0);
+  for (const t of [0.2, 1.2, 2.59]) {
+    labels = transitionStarLabels(labels, [b], t);
+    assert.deepEqual(labels, [{ ...a, enteredAt: 0, leavingAt: null }]);
+  }
+  labels = transitionStarLabels(labels, [b], 2.6);
+  assert.equal(labels[0].leavingAt, 2.6);
+  labels = transitionStarLabels(labels, [c], 3.49);
+  assert.equal(labels[0].id, 'a');
+  assert.deepEqual(transitionStarLabels(labels, [c], 3.5),
+    [{ ...c, enteredAt: 3.5, leavingAt: null }]);
+});
+
+test('a slow pass and a reversal keep the original entry time', () => {
+  const a = { id: 'a' };
+  const start = transitionStarLabels([], [a], 1);
+  const leaving = transitionStarLabels(start, [], 8);
+  assert.equal(leaving[0].leavingAt, 8);
+  assert.deepEqual(transitionStarLabels(leaving, [a], 8.5), start);
+  assert.deepEqual(transitionStarLabels(start, [], 1.2, true), []);
+  const gone = transitionStarLabels(leaving, [], 9);
+  assert.equal(transitionStarLabels(gone, [a], 10)[0].enteredAt, 10);
+});
+
+test('a lingering label keeps its last visible connector when the star passes the camera', () => {
+  const camera = new PerspectiveCamera(46, 1, .1, 650);
+  const node = { setAttribute() {} };
+  const item = { position: [0, 0, -10], labelPlacement: { x: 45, y: 45 } };
+  const record = { item, line: node, dot: node, keepInView: true };
+  const update = () => updateDepthConnector(record, camera, {width: 100, height: 100}, false, new Vector3());
+  assert.ok(update() > 0);
+  for (const position of [[100, 1, -10], [1, 1, 0], [1, 1, 10]]) {
+    item.position = position;
+    assert.equal(update(), 0);
+  }
 });

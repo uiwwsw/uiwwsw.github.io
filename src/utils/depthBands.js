@@ -57,6 +57,11 @@ export const bandOfArticle = (plan, index) => {
   return Math.min(station.last, station.first + Math.floor((index - station.firstArticle) / plan.capacity));
 };
 
+export function articleDistance(plan, articles, id) {
+  const index = articles.findIndex(article => article.id === id);
+  return index < 0 ? null : plan.bands[bandOfArticle(plan, index)].center;
+}
+
 export function readingGrid(width,height,compact) {
   const labelWidth=compact?156:198, labelHeight=compact?72:82;
   const top=Math.min(130,Math.max(96,height*.2)), bottom=Math.min(210,height*.3);

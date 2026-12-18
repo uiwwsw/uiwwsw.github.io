@@ -21,7 +21,7 @@ import { createFlightInput, centerFlightInput } from "./utils/flightInput.js";
 import { useFlightInput } from "./hooks/useFlightInput.js";
 import { useJourney } from "./hooks/useJourney.js";
 import { journeyAt } from "./utils/journeyTimeline.js";
-import { planStations, readingGrid } from "./utils/depthBands.js";
+import { planStations, readingGrid, articleDistance } from "./utils/depthBands.js";
 import { stationLabel } from "./utils/stationLabel.js";
 import { lunarDeparture } from "./utils/lunarDeparture.js";
 import { useIdleFlightGuide } from "./hooks/useIdleFlightGuide.js";
@@ -142,6 +142,7 @@ export default function App({ initialHome, visitSeed = 0 } = {}) {
   const focusFlightAfterOpening = useRef(false);
   const flightRangeRef = useRef(null);
   const pendingSeek = useRef(null);
+  const preserveView = useRef(false);
   const [guidePointer, setGuidePointer] = useState(null);
   const [sceneError, setSceneError] = useState(
     import.meta.env.DEV && initialParams.get("webgl") === "off",
@@ -335,9 +336,15 @@ export default function App({ initialHome, visitSeed = 0 } = {}) {
     setNearby([]);
     setSelected(article);
     setPanel("article");
-    if (!preserveJourney)
-      pendingSeek.current = { distance: clamp(currentDistance(), firstStop, 1) };
-  }, [currentDistance, firstStop]);
+    preserveView.current = preserveJourney;
+  }, []);
+  // Catalog entries have no screen position. Resolve their distance after
+  // the destination sector and viewport have established the flight plan.
+  useEffect(() => {
+    if (!selected || preserveView.current) return;
+    const distance = articleDistance(plan, sector.articles, selected.id);
+    if (distance != null) seek({ distance }, { mode: "instant" });
+  }, [selected, sector, plan, seek]);
   const navigateToStar = useCallback((article) => {
     if (!Number.isFinite(article.readAt)) return;
     centerFlightInput(inputRef.current);

@@ -260,12 +260,14 @@ function CameraRig({
   earthFocusRef,
   assemblyRef,
   labelInteraction,
+  revealed = false,
 }) {
   const { camera } = useThree();
   const look = useRef(new THREE.Vector3(...flightPose(0, compact).target));
   const drift = useRef(0);
   const blend = useRef(0);
   const returnView = useRef(null);
+  const entryFlight = useRef(null);
   useLayoutEffect(() => {
     if (selected && labelInteraction.current.returnRequested && !returnView.current) {
       returnView.current = {
@@ -298,7 +300,7 @@ function CameraRig({
   const origin = useMemo(() => new THREE.Vector3(...sector.origin), [sector]);
   useLayoutEffect(() => {
     // Warp between distant regions; never fly through Earth to reach a sector.
-    const pose = flightPose(journeyRef.current.distance, compact);
+    const pose = flightPose(selected && !revealed ? 0 : journeyRef.current.distance, compact);
     camera.position.set(
       ...pose.position.map((value, i) => value + sector.origin[i]),
     );
@@ -349,16 +351,24 @@ function CameraRig({
       camera.updateProjectionMatrix();
     }
     if (selected) {
-      targetPosition.set(
-        selected.position[0] + (compact ? 0 : 4),
-        selected.position[1] + 1,
-        selected.position[2] + 13,
-      );
-      targetLook.set(
-        selected.position[0] + (compact ? 0 : 4),
-        selected.position[1],
-        selected.position[2],
-      );
+      // Start a deep link flight only once the canvas can actually be seen.
+      if (!revealed) {
+        const holdPose = flightPose(0, compact);
+        targetPosition.fromArray(holdPose.position).add(origin);
+        targetLook.fromArray(holdPose.target).add(origin);
+        entryFlight.current = { position: targetPosition.clone(), look: targetLook.clone(), elapsed: 0 };
+      } else {
+        targetPosition.set(
+          selected.position[0] + (compact ? 0 : 4),
+          selected.position[1] + 1,
+          selected.position[2] + 13,
+        );
+        targetLook.set(
+          selected.position[0] + (compact ? 0 : 4),
+          selected.position[1],
+          selected.position[2],
+        );
+      }
     } else {
       targetPosition.fromArray(pose.position).add(origin);
       const viewScale = opening ? 0 : 1 - focus;
@@ -379,7 +389,16 @@ function CameraRig({
     // itself changes (a star opens or closes), never against the scroll.
     const settling = selected ? 1 : Math.max(0, blend.current - dt * 1.4);
     blend.current = settling;
-    const snap = reducedMotion || journey.jumped;
+    if (!selected || reducedMotion) entryFlight.current = null;
+    const flight = entryFlight.current;
+    if (flight && revealed) {
+      flight.elapsed += dt;
+      const t = THREE.MathUtils.smootherstep(flight.elapsed, 0, 2.4);
+      targetPosition.lerpVectors(flight.position, targetPosition, t);
+      targetLook.lerpVectors(flight.look, targetLook, t);
+      if (t === 1) entryFlight.current = null;
+    }
+    const snap = reducedMotion || (!selected && journey.jumped) || !!flight;
     const follow = snap ? 1 : 1 - Math.exp(-dt * (settling > 0 ? 4.5 : 30));
     camera.position.lerp(targetPosition, follow);
     look.current.lerp(targetLook, snap ? 1 : 1 - Math.exp(-dt * (settling > 0 ? 4.5 : 16)));
@@ -439,7 +458,27 @@ function ArticleRoute({ articles, sector, compact, visitSeed, ...props }) {
     () => corridorStars(articles, sector, compact, visitSeed, size),
     [articles, sector, compact, visitSeed, size.width, size.height],
   );
-  return <ArticleSky {...props} articles={route} sector={sector} compact={compact} />;
+  const selected = props.selected
+    ? route.find((item) => item.id === props.selected.id)
+    : null;
+  return (
+    <>
+      <ArticleSky {...props} articles={route} sector={sector} compact={compact} selected={selected} />
+      <CameraRig
+        journeyRef={props.journeyRef}
+        selected={selected}
+        paused={props.paused}
+        reducedMotion={props.reducedMotion}
+        compact={compact}
+        inputRef={props.inputRef}
+        sector={sector}
+        earthFocusRef={props.earthFocusRef}
+        assemblyRef={props.assemblyRef}
+        labelInteraction={props.labelInteraction}
+        revealed={props.revealed}
+      />
+    </>
+  );
 }
 export default function UniverseScene({
   journeyRef,
@@ -577,18 +616,9 @@ export default function UniverseScene({
         onNearby={onNearby}
         diagnostics={diagnostics}
         onDiagnostics={onDiagnostics}
-      />
-      <CameraRig
-        labelInteraction={labelInteraction}
-        assemblyRef={assemblyRef}
         earthFocusRef={earthFocusRef}
-        sector={sector}
-        journeyRef={journeyRef}
-        selected={selected}
-        paused={paused}
+        revealed={revealed}
         reducedMotion={reducedMotion}
-        compact={compact}
-        inputRef={inputRef}
       />
       <SceneRender
         assetsReady={assetsReady}

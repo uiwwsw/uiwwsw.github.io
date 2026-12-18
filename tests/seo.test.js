@@ -175,3 +175,17 @@ test("empty archives and growing archives still have bounded, navigable HTML", (
   assert.equal($("a[rel='next']").length, 0);
   assert.equal($("a[rel='prev']").attr("href"), archivePath(124));
 });
+
+test("static flight uses the supplied neighbors without changing the article", () => {
+  const article = articles[0];
+  const sky = { readAt: .5, nearby: [{ x: 4, y: 2, distance: 5, color: "#abcdef" }] };
+  const html = renderArticlePage(article, [], sky);
+  assert.equal(html, renderArticlePage(article, [], sky));
+  const $ = load(html);
+  assert.equal($(".flight-overlay[aria-hidden=true] .flight-starfield i").length, 1);
+  assert.match($(".flight-starfield i").attr("style"), /#abcdef/);
+  assert.equal($("script[src],script[type=module]").length, 0);
+  assert.equal($(".static-article-body").html(),
+    load(renderArticlePage(article))(".static-article-body").html());
+  assert.equal(load(renderArchivePage(articles))(".flight-overlay").length, 0);
+});
