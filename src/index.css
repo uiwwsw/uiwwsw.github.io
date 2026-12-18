@@ -909,6 +909,9 @@ html[data-cut] .observatory::after {
 .panel::backdrop {
   background: #000000a6;
 }
+.reading-panel::backdrop {
+  background: #00000080;
+}
 .panel-shell {
   padding: 34px 44px 50px;
   min-height: 100%;
@@ -1417,6 +1420,9 @@ html[data-cut] .observatory::after {
   }
   .reading-meta {
     gap: 10px;
+  }
+  .reading-panel {
+    background: #0b0b0de6;
   }
 }
 @media (max-height: 520px) {

@@ -4,6 +4,10 @@ export function updateDepthConnector(record,camera,size,compact,point) {
   const {item,line,dot}=record;
   if(!line || !dot)return 0;
   point.set(...item.position).project(camera);
+  // A title can outlive its star on screen. Freeze its last visible leader
+  // instead of projecting through the camera and across the whole viewport.
+  if (record.keepInView && !(Math.abs(point.x) <= 1 &&
+      Math.abs(point.y) <= 1 && Math.abs(point.z) <= 1)) return 0;
   const x=(point.x+1)*size.width/2-item.labelPlacement.x;
   const y=(1-point.y)*size.height/2-item.labelPlacement.y;
   const width=compact?156:198,height=compact?72:82;

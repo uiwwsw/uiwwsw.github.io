@@ -450,3 +450,48 @@
     font-size: 12px;
   }
 }
+
+/* The static article remains readable before, during and after arrival. */
+body.reading-site { isolation: isolate; }
+.flight-overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  overflow: hidden;
+}
+.flight-starfield {
+  position: absolute;
+  right: 5%;
+  top: var(--target-y);
+  animation: flight-field-in 2.4s cubic-bezier(.2,.75,.25,1);
+}
+.flight-starfield::before,
+.flight-starfield i {
+  position: absolute;
+  border-radius: 50%;
+  background: currentColor;
+}
+.flight-starfield::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  box-shadow: 0 0 8px 2px, 0 0 40px 5px;
+}
+.flight-starfield i {
+  width: 2px;
+  height: 2px;
+  left: var(--x);
+  top: var(--y);
+  opacity: .44;
+  box-shadow: 0 0 5px;
+}
+@keyframes flight-field-in {
+  from { transform: translate(-14vw, -8vh) scale(.16); opacity: .15; }
+}
+@media (max-width: 840px) {
+  .flight-starfield { right: 3%; opacity: .55; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .flight-starfield { animation: none; }
+}

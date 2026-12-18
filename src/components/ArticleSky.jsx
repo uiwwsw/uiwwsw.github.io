@@ -103,7 +103,7 @@ function glowTexture() {
 function DepthConnector({ item, registry, quick }) {
   const line = useRef(), dot = useRef(), previous = useRef({});
   React.useLayoutEffect(() => {
-    registry.current.set(item.id, { item, line:line.current, dot:dot.current, previous:previous.current });
+    registry.current.set(item.id, { item, keepInView:true, line:line.current, dot:dot.current, previous:previous.current });
     return () => registry.current.delete(item.id);
   }, [item, registry]);
   return <svg className={`star-connector ${quick ? "is-pointer-revealed" : ""}`} aria-hidden="true" width="1" height="1">
@@ -209,6 +209,17 @@ export default function ArticleSky({
   const layoutMemory = useRef(createStarLabelMemory());
   const keyboardLabel = useRef(null);
   const readingBand = useRef(null);
+  const returningToRoute = useRef(false);
+  React.useLayoutEffect(() => {
+    // Only a label click has a saved view. Catalog links start a new view.
+    if (!selected || labelInteraction.current.returnRequested) return;
+    returningToRoute.current = true;
+    labelState.current = [];
+    setLabels([]);
+    pointerLabel.current = keyboardLabel.current = pointer.current = null;
+    labelInteraction.current.restored = labelInteraction.current.locked = false;
+    setHovered(null);
+  }, [selected, labelInteraction]);
   const connectorRefs = useRef(new Map());
   const connectorPoint = useMemo(() => new THREE.Vector3(), []);
   const updateClock = useRef(createStarUpdateClock());
@@ -352,7 +363,13 @@ export default function ArticleSky({
     uniforms.uProgress.value = viewProgress;
     uniforms.uUnit.value = plan?.unit || 0.03;
     if (navigation?.moving) labelInteraction.current.locked = false;
-    const readable = progress > 0.1 && !selected && !focusing;
+    // Do not start a title's dwell timer on a band crossed while pulling
+    // back from the reader. Resume once the camera reaches the route.
+    if (!selected && returningToRoute.current && Math.abs(viewProgress - progress) < .004) {
+      returningToRoute.current = false;
+      readingBand.current = plan ? resolveBand(viewProgress, plan) : -1;
+    }
+    const readable = progress > 0.1 && !selected && !focusing && !returningToRoute.current;
     // Reading stars are an overlay, including where the Earth lies behind them.
     // Keep hit testing consistent with the depth-independent point material.
     const { projected, picks } = readable

@@ -106,30 +106,37 @@ export function packStarLabels(
 
 // A title is read, not flashed: it leaves about as slowly as it arrived.
 export const LABEL_FADE_SECONDS = 0.9;
+// The leader and title enter over 1.2 s. Allow 1.4 s to read and click.
+export const LABEL_MIN_DWELL_SECONDS = 1.2 + 1.4;
 export function transitionStarLabels(
   previous,
   desired,
   now,
   immediate = false,
 ) {
-  if (immediate) return desired.map((item) => ({ ...item, leavingAt: null }));
-  const wanted = new Map(desired.map((item) => [item.id, item]));
-  const result = previous.flatMap((item) => {
-    if (wanted.has(item.id)) {
-      const current = wanted.get(item.id);
+  const enter = item => ({ ...item, enteredAt: now, leavingAt: null });
+  if (immediate) return desired.map(enter);
+  const wanted = new Map(desired.map(item => [item.id, item]));
+  let retiring = false;
+  const result = [];
+  for (const item of previous) {
+    const enteredAt = item.enteredAt ?? now;
+    const current = wanted.get(item.id);
+    if (current) {
       wanted.delete(item.id);
-      return [{ ...current, leavingAt: null }];
+      result.push({ ...current, enteredAt, leavingAt: null });
+      continue;
     }
-    const leavingAt = item.leavingAt ?? now;
-    return now - leavingAt < LABEL_FADE_SECONDS ? [{ ...item, leavingAt }] : [];
-  });
-  // Finish retiring labels before adding replacements. The HTML budget stays
-  // fixed and crossing a packing boundary cannot create overlapping titles.
-  if (!result.some((item) => item.leavingAt !== null)) {
-    result.push(
-      ...[...wanted.values()].map((item) => ({ ...item, leavingAt: null })),
-    );
+    if (item.leavingAt != null && now >= item.leavingAt + LABEL_FADE_SECONDS)
+      continue;
+    // A held title still owns its slot and accepts focus until fading begins.
+    retiring = true;
+    const leavingAt = now < enteredAt + LABEL_MIN_DWELL_SECONDS
+      ? null : item.leavingAt ?? now;
+    result.push({ ...item, enteredAt, leavingAt });
   }
+  // Admit only the current view, never a queue of stars already passed.
+  if (!retiring) for (const item of wanted.values()) result.push(enter(item));
   return result;
 }
 
