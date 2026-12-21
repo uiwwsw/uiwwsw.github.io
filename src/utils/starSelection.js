@@ -104,18 +104,22 @@ export function packStarLabels(
   return kept;
 }
 
-// A title is read, not flashed: it leaves about as slowly as it arrived.
-export const LABEL_FADE_SECONDS = 0.9;
-// The leader and title enter over 1.2 s. Allow 1.4 s to read and click.
-export const LABEL_MIN_DWELL_SECONDS = 1.2 + 1.4;
+// The entrance takes 0.65 s. Allow at least 1.4 s to read the title, and
+// extra time on small screens to lift a finger from a swipe and tap.
+export const LABEL_FADE_SECONDS = 0.8;
+export const LABEL_MIN_DWELL_SECONDS = 2.05;
+export const COMPACT_LABEL_MIN_DWELL_SECONDS = 2.6;
+
 export function transitionStarLabels(
   previous,
   desired,
   now,
   immediate = false,
+  { compact = false, skipping = false } = {},
 ) {
   const enter = item => ({ ...item, enteredAt: now, leavingAt: null });
   if (immediate) return desired.map(enter);
+  const dwell = compact ? COMPACT_LABEL_MIN_DWELL_SECONDS : LABEL_MIN_DWELL_SECONDS;
   const wanted = new Map(desired.map(item => [item.id, item]));
   let retiring = false;
   const result = [];
@@ -131,12 +135,13 @@ export function transitionStarLabels(
       continue;
     // A held title still owns its slot and accepts focus until fading begins.
     retiring = true;
-    const leavingAt = now < enteredAt + LABEL_MIN_DWELL_SECONDS
-      ? null : item.leavingAt ?? now;
+    const leavingAt = now < enteredAt + dwell ? null : item.leavingAt ?? now;
     result.push({ ...item, enteredAt, leavingAt });
   }
-  // Admit only the current view, never a queue of stars already passed.
-  if (!retiring) for (const item of wanted.values()) result.push(enter(item));
+  // A long fling can cross many bands. Only admit titles from the current
+  // view once the camera catches up, without queuing intermediate stops.
+  if (!retiring && !skipping)
+    for (const item of wanted.values()) result.push(enter(item));
   return result;
 }
 

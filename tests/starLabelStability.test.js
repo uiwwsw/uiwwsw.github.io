@@ -72,19 +72,35 @@ test('scrolling lets go of a title under a resting pointer',async()=>{
   assert.match(release,/pointerOverLabel\.current = null/);
 });
 
-test('rapid scrolling keeps a title clickable, then fades before admitting the latest band', () => {
-  const a = { id: 'a' }, b = { id: 'b' }, c = { id: 'c' };
-  let labels = transitionStarLabels([], [a], 0);
-  for (const t of [0.2, 1.2, 2.59]) {
-    labels = transitionStarLabels(labels, [b], t);
-    assert.deepEqual(labels, [{ ...a, enteredAt: 0, leavingAt: null }]);
+test('desktop and compact titles remain clickable through their minimum, then fade together', () => {
+  for (const [compact, minimum] of [[false, 2.05], [true, 2.6]]) {
+    const a = { id: 'a' }, b = { id: 'b' }, c = { id: 'c' };
+    let labels = transitionStarLabels([], [a], 0, false, { compact });
+    for (const t of [0.2, 1.2, minimum - 0.01]) {
+      labels = transitionStarLabels(labels, [b], t, false, { compact });
+      assert.deepEqual(labels, [{ ...a, enteredAt: 0, leavingAt: null }]);
+    }
+    labels = transitionStarLabels(labels, [b], minimum, false, { compact });
+    assert.equal(labels[0].leavingAt, minimum);
+    labels = transitionStarLabels(labels, [c], minimum + 0.79, false, { compact });
+    assert.equal(labels[0].id, 'a');
+    assert.deepEqual(transitionStarLabels(labels, [c], minimum + 0.8, false, { compact }),
+      [{ ...c, enteredAt: minimum + 0.8, leavingAt: null }]);
   }
-  labels = transitionStarLabels(labels, [b], 2.6);
-  assert.equal(labels[0].leavingAt, 2.6);
-  labels = transitionStarLabels(labels, [c], 3.49);
-  assert.equal(labels[0].id, 'a');
-  assert.deepEqual(transitionStarLabels(labels, [c], 3.5),
-    [{ ...c, enteredAt: 3.5, leavingAt: null }]);
+});
+
+test('skipping bands delays new titles without cutting short or extending a visible one', () => {
+  const a = { id: 'a' }, b = { id: 'b' }, c = { id: 'c' };
+  const skip = { skipping: true };
+  let labels = transitionStarLabels([], [a], 0);
+  labels = transitionStarLabels(labels, [b], 1, false, skip);
+  assert.equal(labels[0].leavingAt, null);
+  labels = transitionStarLabels(labels, [b], 2.1, false, skip);
+  assert.equal(labels[0].leavingAt, 2.1);
+  labels = transitionStarLabels(labels, [b], 3, false, skip);
+  assert.deepEqual(labels, []);
+  assert.deepEqual(transitionStarLabels(labels, [c], 3.2),
+    [{ ...c, enteredAt: 3.2, leavingAt: null }]);
 });
 
 test('a slow pass and a reversal keep the original entry time', () => {

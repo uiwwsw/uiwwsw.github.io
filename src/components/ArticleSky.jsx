@@ -153,6 +153,7 @@ const StarLabels=React.memo(function StarLabels({
           <button
             className={`star-label ${(hovered === item.id || navigationId === item.id) ? "is-active" : ""} ${pointerRevealed ? "is-pointer-revealed" : ""} ${item.leavingAt !== null ? "is-leaving" : ""}`}
             data-article-star={item.id}
+            data-side={item.labelPlacement?.offsetX < 0 ? "right" : "left"}
             data-reading-band={item.bandIndex}
             tabIndex={!selected && !focusing && item.leavingAt === null ? 0 : -1}
             aria-hidden={!!selected || focusing || item.leavingAt !== null}
@@ -412,7 +413,7 @@ export default function ArticleSky({
               ...activeLabel,
               // Preserve the actual click target even as its star crosses a
               // depth band. The connector can continue following the star.
-              labelPlacement: { x: activeLabel.rect.x, y: activeLabel.rect.y },
+              labelPlacement: activeLabel.labelPlacement || { x: activeLabel.rect.x, y: activeLabel.rect.y },
               offsetX: activeLabel.rect.x - activeLabel.x,
               offsetY: activeLabel.rect.y - activeLabel.y,
               leavingAt: null,
@@ -435,6 +436,7 @@ export default function ArticleSky({
       visible,
       tick.now,
       paused,
+      { compact, skipping: journey.skipping },
     );
     labelState.current = next;
     setLabels((previous) => (sameStarLabels(previous, next) ? previous : next));

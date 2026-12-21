@@ -22,11 +22,12 @@ export function updateDepthConnector(record,camera,size,compact,point) {
   }
   if(x2!==previous.x2){
     line.setAttribute('x2',x2);writes++;previous.x2=x2;
-    // The title hangs from the side its star is on, so the leader never
-    // crosses the words it points at. The side is an attribute, not a class:
-    // React rewrites the whole class list when a title starts to fade and
-    // would drop it, flipping the words to the other edge mid-fade.
-    line.ownerSVGElement?.nextElementSibling?.setAttribute('data-side',x2>0?'right':'left');
+    // Planned titles already have their alignment from the first render.
+    // For an unplanned anchor, choose once even if the line later flips.
+    if (!Number.isFinite(item.labelPlacement.offsetX) && !previous.side) {
+      previous.side = x2 > 0 ? 'right' : 'left';
+      line.ownerSVGElement?.nextElementSibling?.setAttribute('data-side', previous.side);
+    }
   }
   if(y2!==previous.y2){line.setAttribute('y2',y2);writes++;previous.y2=y2;}
   return writes;

@@ -29,6 +29,7 @@ export const SCROLL_PACE = 1.5;
 // The landing is finished and the liftoff has not begun at this entry value.
 export const LANDED_ENTRY = 0.55;
 const RISE_DRIFT = 0.03;
+export const STATION_MIN_SECONDS = 1.4;
 
 const smooth = (t) => t * t * (3 - 2 * t);
 const smoother = (t) => t * t * t * (t * (t * 6 - 15) + 10);
@@ -196,6 +197,8 @@ export const createJourney = (layout = journeyLayout()) => ({
   rise: layout.rise ? 0 : 1,
   night: 0,
   caption: -1,
+  captionRemaining: 0,
+  skipping: false,
   speed: 0,
   velocity: 0,
   immediate: true,
@@ -226,7 +229,19 @@ export function stepJourney(journey, target, delta, immediate = false) {
   const light = journeyLight(journey.layout, journey.screens);
   journey.rise = light.rise;
   journey.night = light.night;
-  journey.caption = journeyCaption(journey.layout, journey.screens);
+  // When the scroll target is multiple bands ahead, wait for the camera to
+  // catch up before starting another title or date. Never slow the journey.
+  const lag = Math.abs(journey.target - journey.screens);
+  journey.skipping = lag > journey.layout.band * (journey.skipping ? 0.2 : 2);
+  const outside = journey.screens <= journey.layout.riseEnd || journey.screens >= journey.layout.flightEnd;
+  journey.captionRemaining = jump || outside ? 0 : Math.max(0, journey.captionRemaining - delta);
+  if (!journey.captionRemaining) {
+    const station = journeyCaption(journey.layout, journey.screens);
+    if (station !== journey.caption) {
+      journey.caption = journey.skipping ? -1 : station;
+      if (journey.caption >= 0) journey.captionRemaining = STATION_MIN_SECONDS;
+    }
+  }
   return journey;
 }
 

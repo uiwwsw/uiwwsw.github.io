@@ -435,9 +435,9 @@ html[data-cut] .observatory::after {
   opacity: calc(clamp(0, (var(--flight) - 0.975) * 40, 1) * (1 - var(--earth-focus) * 4));
   transform: translateY(calc((1 - clamp(0, (var(--flight) - 0.975) * 40, 1)) * 24px));
 }
-/* Named while flying in; gone once the titles of that station are readable. */
+/* Keep the date below the reading grid when their minimum times overlap. */
 .chapter-station {
-  bottom: clamp(132px, 21vh, 220px);
+  bottom: clamp(76px, 11vh, 100px);
   font-size: clamp(26px, 3.6vw, 56px);
   opacity: 0;
   transform: translateY(18px);
@@ -726,7 +726,7 @@ html[data-cut] .observatory::after {
   text-align: left;
   border-left: 1px solid var(--star-color);
   /* The leader reaches out from the star first; the words settle in after it. */
-  animation: appear 0.9s var(--ease) 0.3s backwards;
+  animation: appear 0.5s var(--ease) 0.15s backwards;
 }
 .star-label[data-side="right"] {
   padding: 8px 12px 8px 4px;
@@ -754,7 +754,7 @@ html[data-cut] .observatory::after {
   fill: #fff;
 }
 .star-connector line {
-  animation: leader-reach 0.7s var(--ease) backwards;
+  animation: leader-reach 0.5s var(--ease) backwards;
 }
 .star-connector circle {
   animation: leader-dot 0.4s ease backwards;
@@ -1340,11 +1340,9 @@ html[data-cut] .observatory::after {
 @keyframes appear {
   from {
     opacity: 0;
-    transform: translateY(5px);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
   }
 }
 @keyframes panel-in {
@@ -1375,6 +1373,9 @@ html[data-cut] .observatory::after {
   }
   .chapter {
     font-size: clamp(31px, 9.4vw, 46px);
+  }
+  .chapter-station {
+    font-size: clamp(22px, 7.4vw, 30px);
   }
   .intro {
     top: clamp(96px, 16vh, 150px);

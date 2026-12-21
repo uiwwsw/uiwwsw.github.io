@@ -76,6 +76,40 @@ test("each station is named once, on the way in", () => {
   assert.deepEqual(seen, [-1, 0, -1, 1, -1, 2, -1, 3, -1, 4, -1]);
 });
 
+test("a quick station pass holds its date once and skips intermediate dates in both directions", () => {
+  const layout = journeyLayout({ plan });
+  const middle = index => (layout.stations[index].hop + layout.stations[index].arrive) / 2;
+  for (const fps of [30, 60, 120]) {
+    for (const [start, end] of [[0, 4], [4, 0]]) {
+      const journey = createJourney(layout);
+      const step = target => stepJourney(journey, target, 1 / fps);
+      step(middle(start));
+      assert.equal(journey.caption, start);
+      for (let frame = 0; frame < 1.3 * fps; frame++)
+        assert.equal(step(middle(end)).caption, start);
+      for (let frame = 0; frame < 0.2 * fps; frame++) step(middle(end));
+      assert.equal(journey.caption, end);
+      for (let frame = 0; frame < 2 * fps; frame++) step(middle(end));
+      assert.equal(journey.caption, end);
+      for (let frame = 0; frame < 0.5 * fps; frame++) step(layout.stations[end].arrive);
+      assert.equal(journey.caption, -1);
+    }
+  }
+});
+
+test("a long fling between reading positions never starts a passing date", () => {
+  const layout = journeyLayout({ plan });
+  for (const [start, end] of [[0, 4], [4, 0]]) {
+    const journey = createJourney(layout);
+    stepJourney(journey, layout.stations[start].arrive, 0);
+    for (let frame = 0; frame < 90; frame++) {
+      stepJourney(journey, layout.stations[end].arrive, 1 / 60);
+      assert.equal(journey.caption, -1);
+    }
+    assert.equal(journey.skipping, false);
+  }
+});
+
 test("scroll position maps to one place in the journey and back again", () => {
   const layout = journeyLayout({ plan });
   assert.deepEqual(journeyAt(layout, 0), { entry: 0, distance: 0 });

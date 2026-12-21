@@ -39,6 +39,19 @@ test('a title keeps its side when React rewrites its class list',()=>{
   assert.equal(updateDepthConnector(record,camera,{width:1200,height:754},false,new Vector3()),0);
   assert.equal(label.attrs['data-side'],'right','nothing React owns carries the side');
 });
+test('a connector can cross a fixed title without changing its planned alignment', () => {
+  const camera = new PerspectiveCamera(46, 1200 / 754, .1, 650);
+  const line = node();
+  line.ownerSVGElement = { nextElementSibling: { setAttribute() { assert.fail('alignment changed'); } } };
+  const item = { position: [2, 4, -25], labelPlacement: {x:400, y:300, offsetX:-210} };
+  const record = { item, line, dot:node() };
+  for (const [x, edge] of [[0, '198'], [10, '0'], [0, '198']]) {
+    camera.position.x = x;
+    camera.updateMatrixWorld();
+    updateDepthConnector(record, camera, {width:1200, height:754}, false, new Vector3());
+    assert.equal(line.attrs.x2, edge);
+  }
+});
 test('fixed-slot label rendering ignores moving connector offsets but retains real UI changes',()=>{
   const a={id:'a',position:[1,2,3],offsetX:12,offsetY:0,leavingAt:null,labelPlacement:{x:200,y:300}};
   assert.equal(sameStarLabels([a],[{...a,offsetX:-10,offsetY:30}]),true);
@@ -72,17 +85,17 @@ test('early depth rejection preserves the previous visibility and exact projecte
   }
 });
 
-test("a title arrives and leaves slowly, on one clock", () => {
+test("the title and leader share one fade with time to read after entry", () => {
   const css = fs.readFileSync(new URL("../src/index.css", import.meta.url), "utf8");
   const sky = fs.readFileSync(new URL("../src/components/ArticleSky.jsx", import.meta.url), "utf8");
   const rule = css.slice(css.indexOf(".star-label {"), css.indexOf(".star-label[data-side"));
-  assert.ok(LABEL_FADE_SECONDS >= 0.8, "a fade short enough to read as a blink");
+  assert.ok(LABEL_FADE_SECONDS >= 0.8);
   // One fade, on the wrapper: a second one on the title would multiply it.
   assert.doesNotMatch(rule, /transition/);
   assert.doesNotMatch(css.slice(css.indexOf(".star-label.is-leaving {")).split("}")[0], /opacity/);
-  assert.match(sky, /transition: `opacity \$\{LABEL_FADE_SECONDS\}s ease`/);
-  // The leader is drawn from the star before the words come in.
-  assert.match(rule, /animation: appear 0\.9s var\(--ease\) 0\.3s backwards/);
-  assert.match(css, /\.star-connector line \{\s*animation: leader-reach/);
+  assert.ok(sky.includes('transition: `opacity ${LABEL_FADE_SECONDS}s ease`'));
+  assert.doesNotMatch(css.slice(css.indexOf("@keyframes appear"), css.indexOf("@keyframes panel-in")), /transform/);
+  assert.match(rule, /animation: appear 0\.5s var\(--ease\) 0\.15s backwards/);
+  assert.match(css, /\.star-connector line \{\s*animation: leader-reach 0\.5s var\(--ease\) backwards/);
   assert.equal((sky.match(/pathLength="1"/g) || []).length, 2);
 });
