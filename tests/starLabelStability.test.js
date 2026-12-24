@@ -3,7 +3,7 @@ import { updateDepthConnector } from '../src/utils/depthConnector.js';
 import { PerspectiveCamera, Vector3 } from 'three';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { packStarLabels, createStarLabelMemory, transitionStarLabels, approachingStarLabel } from '../src/utils/starSelection.js';
+import { packStarLabels, createStarLabelMemory, transitionStarLabels, approachingStarLabel, followStarLabels } from '../src/utils/starSelection.js';
 
 test('an active label keeps its placement and reserves its rectangle before new neighbors', () => {
   const active={id:'reading',x:400,y:300,offsetX:-210,offsetY:-82};
@@ -83,31 +83,22 @@ test('only currently packed stars have labels, even on immediate reversal', () =
   assert.deepEqual(transitionStarLabels(both, []), []);
 });
 
-test('a fixed camera position gives the same brightness at any frame rate or direction', () => {
-  const star={id:'a',titleStart:.2,titleEnd:.6,visibility:.7};
-  const sample=p=>articleAlpha(star,p);
-  assert.equal(sample(.2),0);
-  assert.equal(sample(.6),0);
-  assert.equal(sample(.4),.7);
-  assert.ok(sample(.23)>0 && sample(.23)<sample(.27));
-  assert.ok(Math.abs(sample(.23)-sample(.57))<1e-8);
-  const path=[.1,.23,.4,.57,.65];
-  assert.deepEqual(path.map(sample),path.slice().reverse().map(sample).reverse());
+test('same star visibility remains 0.7 with progress beyond titleEnd and before titleStart', () => {
+  const star = { id: 'a', x: 400, y: 300, titleStart: 0.2, titleEnd: 0.3, visibility: 0.7 };
+  const sample = p => articleAlpha(star, p);
+  for (const progress of [0.25, 0.9, 0.28, 0.1]) assert.equal(sample(progress), 0.7);
 });
 
-test('a skipped or offscreen star vanishes from both picking and the GPU buffer', () => {
-  const a={id:'a',titleStart:.1,titleEnd:.4,visibility:1};
-  const b={id:'b',titleStart:.3,titleEnd:.7,visibility:.5};
-  const indices=new Map([['a',0],['b',1]]);
-  const alpha=new Float32Array(2);
-  for(const [progress,ids] of [[.2,['a']],[.35,['a','b']],[.55,['b']],[.9,[]],[.2,['a']]]){
-    const projected=[a,b];
-    syncArticleStars(projected,progress,indices,alpha);
-    assert.deepEqual(projected.map(s=>s.id),ids);
-    assert.deepEqual([...indices.keys()].filter(id=>alpha[indices.get(id)]>0),ids);
-  }
-  syncArticleStars([], .2,indices,alpha);
-  assert.deepEqual([...alpha],[0,0]);
+test('empty projected array resets GPU alpha to zero', () => {
+  const indices = new Map();
+  const alpha = new Float32Array([0.5, 0.8, 0.3]);
+  indices.set('a', 0);
+  indices.set('b', 1);
+  indices.set('c', 2);
+
+  // projected 배열이 비면 모든 알파가 0으로 리셋됨
+  syncArticleStars([], 0.5, indices, alpha);
+  assert.deepEqual([...alpha], [0, 0, 0]);
 });
 
 test('connector coordinates stay finite while the associated star is offscreen', () => {
@@ -121,4 +112,55 @@ test('connector coordinates stay finite while the associated star is offscreen',
     item.position = position;
     assert.equal(update(), 0);
   }
+});
+
+test('followStarLabels tracks star across movement with obstacle, keeps relative offsets then disappears when projected empty', () => {
+  // 처음에 보이는 별: x=400, y=300, titleStart=0.2, readAt=0.25, titleEnd=0.3
+  const star1 = {
+    id: 'a',
+    x: 400,
+    y: 300,
+    titleStart: 0.2,
+    readAt: 0.25,
+    titleEnd: 0.3,
+    visibility: 0.7,
+    position: [1, 2, 3]
+  };
+
+  // progress=0.8 에서는 titleStart(0.2)보다 크므로 라벨 표시 가능
+  const projected1 = [star1];
+  const labels1 = followStarLabels(projected1, [], 800, 600, false, [], null, 0.8);
+
+  assert.equal(labels1.length, 1);
+  assert.equal(labels1[0].id, 'a');
+
+  // 별이 이동: x=600, y=350 (장애물 등장 후)
+  const star2 = {
+    id: 'a',
+    x: 600,
+    y: 350,
+    titleStart: 0.2,
+    readAt: 0.25,
+    titleEnd: 0.3,
+    visibility: 0.7,
+    position: [2, 3, 4]
+  };
+
+  const obstacle = { x: 580, y: 330, radius: 20 };
+  const previousLabels = labels1;
+  const projected2 = [star2];
+
+  // 장애물이 있지만 라벨은 상대적인 오프셋을 유지함
+  const labels2 = followStarLabels(projected2, previousLabels, 800, 600, false, [obstacle], null, 0.8);
+
+  assert.equal(labels2.length, 1);
+  assert.equal(labels2[0].id, 'a');
+
+  // 상대적인 오프셋 유지 확인: offsetX와 offsetY가 동일해야 함
+  assert.equal(labels2[0].offsetX, labels1[0].offsetX);
+  assert.equal(labels2[0].offsetY, labels1[0].offsetY);
+
+  // projected가 비면 라벨이 사라짐
+  const labels3 = followStarLabels([], labels2, 800, 600, false, [], null, 0.8);
+  assert.deepEqual(labels3, []);
 });

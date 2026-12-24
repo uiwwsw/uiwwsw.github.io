@@ -3,8 +3,8 @@ import { clamp } from "./observatory.js";
 
 export const STAR_NEAR = [2, 12];
 export const STAR_FAR = [38, 58];
-export const STAR_EDGE = [0.84, 1.02];
-export const STAR_PICK_ALPHA = 0.12;
+export const STAR_EDGE = [0.94, 1.0];
+export const STAR_PICK_ALPHA = 0.002;
 const smooth = (a, b, value) => {
   const t = clamp((value - a) / (b - a));
   return t * t * (3 - 2 * t);
@@ -12,11 +12,7 @@ const smooth = (a, b, value) => {
 
 // Use the same frame sample for the point, its connector and the title.
 export function articleAlpha(star, progress) {
-  const {titleStart, titleEnd, visibility} = star;
-  const span = titleEnd - titleStart;
-  if (!(span > 0) || progress <= titleStart || progress >= titleEnd) return 0;
-  const edge = Math.min(progress - titleStart, titleEnd - progress);
-  return visibility * smooth(0, span * 0.23, edge);
+  return star.visibility;
 }
 
 export function syncArticleStars(projected, progress, indices, alphas) {

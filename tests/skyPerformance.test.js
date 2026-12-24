@@ -89,7 +89,10 @@ test("titles and connectors have no independent animation or delay", () => {
   const css = fs.readFileSync(new URL("../src/index.css", import.meta.url), "utf8");
   const sky = fs.readFileSync(new URL("../src/components/ArticleSky.jsx", import.meta.url), "utf8");
   const rules = css.slice(css.indexOf(".star-label {"), css.indexOf(".star-invitation {"));
-  assert.doesNotMatch(rules, /animation:|transition:/);
+  const arrival = ".article-callout {\n    animation: title-arrival 240ms ease-out;\n  }";
+  assert.ok(rules.includes(arrival));
+  assert.doesNotMatch(rules.replace(arrival, ""), /animation:|transition:/);
+  assert.match(rules, /@keyframes title-arrival\s*\{\s*from \{ opacity: 0; \}\s*\}/);
   assert.doesNotMatch(sky, /LABEL_FADE_SECONDS|suppressUntil|journey.skipping/);
   assert.ok(sky.includes("--star-alpha"));
 });

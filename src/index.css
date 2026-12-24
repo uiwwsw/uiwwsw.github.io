@@ -725,10 +725,14 @@ html[data-cut] .observatory::after {
   padding: 8px 4px 8px 12px;
   text-align: left;
   border-left: 1px solid var(--star-color);
+  --flow: to right;
+  background: linear-gradient(var(--flow), rgba(6, 14, 30, .55), transparent 96%);
+  box-shadow: none;
 }
 .star-label[data-side="right"] {
   padding: 8px 12px 8px 4px;
   text-align: right;
+  --flow: to left;
   border-left: 0;
   border-right: 1px solid var(--star-color);
 }
@@ -747,9 +751,9 @@ html[data-cut] .observatory::after {
   position: absolute;
   overflow: visible;
   pointer-events: none;
-  stroke: #ffffff8c;
+  stroke: var(--star-color);
   stroke-width: 1;
-  fill: #fff;
+  fill: var(--star-color);
 }
 /* The wrapper around the leader and the title fades them out as one. Fading
    the title here as well would multiply the two and cut the fade short. */
@@ -759,12 +763,33 @@ html[data-cut] .observatory::after {
 .star-label > span {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 5px;
   font-size: 12px;
   font-weight: 600;
   letter-spacing: -0.01em;
   color: var(--star-color);
-  margin-bottom: 5px;
+  margin-bottom: 4px;
+}
+.star-connector line {
+  stroke-opacity: .62;
+}
+.star-connector circle {
+  fill: white;
+  filter: drop-shadow(0 0 4px var(--star-color));
+}
+@media (prefers-reduced-motion: no-preference) {
+  .article-callout {
+    animation: title-arrival 240ms ease-out;
+  }
+}
+@keyframes title-arrival {
+  from { opacity: 0; }
+}
+.star-label .star-date {
+  font-weight: 500;
+  color: #bcc8dc;
+  font-size: .93em;
+  font-variant-numeric: tabular-nums;
 }
 .star-label strong {
   font-size: 15px;
@@ -778,6 +803,7 @@ html[data-cut] .observatory::after {
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
 }
 .star-label:hover strong,
 .star-label.is-active strong {
@@ -1360,6 +1386,9 @@ html[data-cut] .observatory::after {
   .star-label > span {
     font-size: 11px;
     margin-bottom: 3px;
+  }
+  .star-label[data-side="right"] {
+    padding: 6px 10px 6px 2px;
   }
   .star-navigation-status {
     bottom: 124px;
