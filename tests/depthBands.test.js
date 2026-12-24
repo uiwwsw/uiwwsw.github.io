@@ -89,15 +89,19 @@ test('current-band stars stay discoverable throughout forward and reverse bounda
   }
 });
 
-test("titles of a band appear one after another on the way in", async () => {
-  const { planStations, titleAppearsAt } = await import("../src/utils/depthBands.js");
-  const plan = planStations(65, 4);
-  const index = plan.stations[1].first + 1;
-  const band = plan.bands[index];
-  const at = [0, 1, 2, 3].map((slot) => titleAppearsAt(plan, index, slot));
-  for (let slot = 1; slot < 4; slot++) assert.ok(at[slot] > at[slot - 1]);
-  assert.ok(Math.abs(at[0] - (band.center - band.before * 0.5)) < 1e-12);
-  assert.ok(at[3] < band.center);
-  const single = planStations(65, 1);
-  assert.ok(titleAppearsAt(single, 5, 0) < single.bands[5].center);
+test('individual title windows follow seeded depth and overlap across adjacent bands',()=>{
+  for(const compact of [true,false]){
+    const make=()=>corridorStars(articles,{origin:[0,0,0]},compact,123);
+    const stars=make(), again=make();
+    for(const [i,star] of stars.entries()){
+      assert.ok(star.titleStart < star.readAt && star.readAt < star.titleEnd);
+      assert.equal(star.titleStart,again[i].titleStart);
+      assert.equal(star.titleEnd,again[i].titleEnd);
+    }
+    for(const key of ['titleStart','titleEnd'])
+      assert.equal(new Set(stars.map(s=>s[key])).size,stars.length);
+    const first=stars.filter(s=>s.bandIndex===0);
+    const second=stars.filter(s=>s.bandIndex===1);
+    assert.ok(Math.max(...first.map(s=>s.titleEnd)) > Math.min(...second.map(s=>s.titleStart)));
+  }
 });

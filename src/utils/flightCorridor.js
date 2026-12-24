@@ -34,10 +34,16 @@ export function corridorStars(articles,sector,compact,visitSeed=0,viewport) {
     const offsetX=left?-grid.labelWidth-12:12, offsetY=above?-grid.labelHeight:0;
     const anchorX=x-offsetX, anchorY=y-offsetY;
     point.set(anchorX/width*2-1,1-anchorY/height*2,.5).unproject(camera).sub(camera.position).normalize();
-    const depth=28+random()*2;
+    // Rotate the order across the sky without reshuffling during a reversal.
+    const rank=(slot+starSeed(band.first,visitSeed))%band.count;
+    const phase=(rank+0.15+random()*0.7)/band.count;
+    const depth=28+phase*2;
+    const span=plan.unit||0.06;
+    const titleStart=readAt-span*(0.94-phase*0.86);
+    const titleEnd=readAt+span*(0.08+phase*0.86);
     point.multiplyScalar(depth/point.dot(direction)).add(camera.position);
     return {...article,position:point.toArray().map((v,i)=>v+origin[i]),
       bandIndex,bandCount:plan.bands.length,stationIndex:band.station,plan,readAt,slotIndex:slot,
-      labelPlacement:{x,y,offsetX,offsetY}};
+      labelPlacement:{x,y,offsetX,offsetY},titleStart,titleEnd};
   });
 }

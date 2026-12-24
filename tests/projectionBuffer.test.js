@@ -154,7 +154,7 @@ test("inactive screens skip projection and stable scene subtrees are memoized wi
     /readable\s*\? projection.update\([\s\S]*?: projection.clear\(\)/,
   );
   assert.ok(
-    sky.indexOf("candidates.current = picks") <
+    sky.includes("candidates.current = projected") && sky.indexOf("candidates.current = projected") <
       sky.indexOf("if (!tick.layout) return"),
   );
   assert.ok(
