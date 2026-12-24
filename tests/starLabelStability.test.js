@@ -1,3 +1,4 @@
+import { articleAlpha, syncArticleStars } from '../src/utils/starVisibility.js';
 import { updateDepthConnector } from '../src/utils/depthConnector.js';
 import { PerspectiveCamera, Vector3 } from 'three';
 import test from 'node:test';
@@ -72,50 +73,44 @@ test('scrolling lets go of a title under a resting pointer',async()=>{
   assert.match(release,/pointerOverLabel\.current = null/);
 });
 
-test('desktop and compact titles remain clickable through their minimum, then fade together', () => {
-  for (const [compact, minimum] of [[false, 2.05], [true, 2.6]]) {
-    const a = { id: 'a' }, b = { id: 'b' }, c = { id: 'c' };
-    let labels = transitionStarLabels([], [a], 0, false, { compact });
-    for (const t of [0.2, 1.2, minimum - 0.01]) {
-      labels = transitionStarLabels(labels, [b], t, false, { compact });
-      assert.deepEqual(labels, [{ ...a, enteredAt: 0, leavingAt: null }]);
-    }
-    labels = transitionStarLabels(labels, [b], minimum, false, { compact });
-    assert.equal(labels[0].leavingAt, minimum);
-    labels = transitionStarLabels(labels, [c], minimum + 0.79, false, { compact });
-    assert.equal(labels[0].id, 'a');
-    assert.deepEqual(transitionStarLabels(labels, [c], minimum + 0.8, false, { compact }),
-      [{ ...c, enteredAt: minimum + 0.8, leavingAt: null }]);
+test('only currently packed stars have labels, even on immediate reversal', () => {
+  const a={id:'a'}, b={id:'b'};
+  const both=transitionStarLabels([], [a,b]);
+  assert.deepEqual(both.map(s=>s.id), ['a','b']);
+  const next=transitionStarLabels(both, [b]);
+  assert.deepEqual(next.map(s=>s.id), ['b']);
+  assert.deepEqual(transitionStarLabels(next, [a,b]), both);
+  assert.deepEqual(transitionStarLabels(both, []), []);
+});
+
+test('a fixed camera position gives the same brightness at any frame rate or direction', () => {
+  const star={id:'a',titleStart:.2,titleEnd:.6,visibility:.7};
+  const sample=p=>articleAlpha(star,p);
+  assert.equal(sample(.2),0);
+  assert.equal(sample(.6),0);
+  assert.equal(sample(.4),.7);
+  assert.ok(sample(.23)>0 && sample(.23)<sample(.27));
+  assert.ok(Math.abs(sample(.23)-sample(.57))<1e-8);
+  const path=[.1,.23,.4,.57,.65];
+  assert.deepEqual(path.map(sample),path.slice().reverse().map(sample).reverse());
+});
+
+test('a skipped or offscreen star vanishes from both picking and the GPU buffer', () => {
+  const a={id:'a',titleStart:.1,titleEnd:.4,visibility:1};
+  const b={id:'b',titleStart:.3,titleEnd:.7,visibility:.5};
+  const indices=new Map([['a',0],['b',1]]);
+  const alpha=new Float32Array(2);
+  for(const [progress,ids] of [[.2,['a']],[.35,['a','b']],[.55,['b']],[.9,[]],[.2,['a']]]){
+    const projected=[a,b];
+    syncArticleStars(projected,progress,indices,alpha);
+    assert.deepEqual(projected.map(s=>s.id),ids);
+    assert.deepEqual([...indices.keys()].filter(id=>alpha[indices.get(id)]>0),ids);
   }
+  syncArticleStars([], .2,indices,alpha);
+  assert.deepEqual([...alpha],[0,0]);
 });
 
-test('fast travel clears even a newly entered title in either motion mode', () => {
-  const held = transitionStarLabels([], [{id:'first'}], 0);
-  for (const immediate of [false, true])
-    assert.deepEqual(transitionStarLabels(held, [{id:'next'}], .1, immediate, {skipping:true}), []);
-});
-
-test('one star can enter while a different rectangle is still occupied', () => {
-  const star = (id,x) => ({id, rect:{x,y:100,width:198,height:82}});
-  const a = star('a',10), b = star('b',15), c = star('c',400);
-  const held = transitionStarLabels([], [a,c], 0);
-  assert.deepEqual(held.map(s=>s.id), ['a']);
-  const next = transitionStarLabels(held, [b,c], .2);
-  assert.deepEqual(next.map(s=>s.id), ['a','c']);
-});
-
-test('a slow pass and a reversal keep the original entry time', () => {
-  const a = { id: 'a' };
-  const start = transitionStarLabels([], [a], 1);
-  const leaving = transitionStarLabels(start, [], 8);
-  assert.equal(leaving[0].leavingAt, 8);
-  assert.deepEqual(transitionStarLabels(leaving, [a], 8.5), start);
-  assert.deepEqual(transitionStarLabels(start, [], 1.2, true), []);
-  const gone = transitionStarLabels(leaving, [], 9);
-  assert.equal(transitionStarLabels(gone, [a], 10)[0].enteredAt, 10);
-});
-
-test('a lingering label keeps its last visible connector when the star passes the camera', () => {
+test('connector coordinates stay finite while the associated star is offscreen', () => {
   const camera = new PerspectiveCamera(46, 1, .1, 650);
   const node = { setAttribute() {} };
   const item = { position: [0, 0, -10], labelPlacement: { x: 45, y: 45 } };

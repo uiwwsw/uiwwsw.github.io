@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { PerspectiveCamera, Vector3 } from 'three';
 import { updateDepthConnector } from '../src/utils/depthConnector.js';
 import fs from 'node:fs';
-import { sameStarLabels, LABEL_FADE_SECONDS } from '../src/utils/starSelection.js';
+import { sameStarLabels } from '../src/utils/starSelection.js';
 import { createStarProjector, starVisibility, STAR_PICK_ALPHA } from '../src/utils/starVisibility.js';
 
 const node=()=>({attrs:{},setAttribute(key,value){this.attrs[key]=String(value);}});
@@ -85,17 +85,11 @@ test('early depth rejection preserves the previous visibility and exact projecte
   }
 });
 
-test("the title and leader share one fade with time to read after entry", () => {
+test("titles and connectors have no independent animation or delay", () => {
   const css = fs.readFileSync(new URL("../src/index.css", import.meta.url), "utf8");
   const sky = fs.readFileSync(new URL("../src/components/ArticleSky.jsx", import.meta.url), "utf8");
-  const rule = css.slice(css.indexOf(".star-label {"), css.indexOf(".star-label[data-side"));
-  assert.ok(LABEL_FADE_SECONDS >= 0.8);
-  // One fade, on the wrapper: a second one on the title would multiply it.
-  assert.doesNotMatch(rule, /transition/);
-  assert.doesNotMatch(css.slice(css.indexOf(".star-label.is-leaving {")).split("}")[0], /opacity/);
-  assert.ok(sky.includes('transition: `opacity ${LABEL_FADE_SECONDS}s ease`'));
-  assert.doesNotMatch(css.slice(css.indexOf("@keyframes appear"), css.indexOf("@keyframes panel-in")), /transform/);
-  assert.match(rule, /animation: appear 0\.5s var\(--ease\) 0\.15s backwards/);
-  assert.match(css, /\.star-connector line \{\s*animation: leader-reach 0\.5s var\(--ease\) backwards/);
-  assert.equal((sky.match(/pathLength="1"/g) || []).length, 2);
+  const rules = css.slice(css.indexOf(".star-label {"), css.indexOf(".star-invitation {"));
+  assert.doesNotMatch(rules, /animation:|transition:/);
+  assert.doesNotMatch(sky, /LABEL_FADE_SECONDS|suppressUntil|journey.skipping/);
+  assert.ok(sky.includes("--star-alpha"));
 });

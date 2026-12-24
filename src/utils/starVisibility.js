@@ -10,6 +10,27 @@ const smooth = (a, b, value) => {
   return t * t * (3 - 2 * t);
 };
 
+// Use the same frame sample for the point, its connector and the title.
+export function articleAlpha(star, progress) {
+  const {titleStart, titleEnd, visibility} = star;
+  const span = titleEnd - titleStart;
+  if (!(span > 0) || progress <= titleStart || progress >= titleEnd) return 0;
+  const edge = Math.min(progress - titleStart, titleEnd - progress);
+  return visibility * smooth(0, span * 0.23, edge);
+}
+
+export function syncArticleStars(projected, progress, indices, alphas) {
+  alphas.fill(0);
+  let count = 0;
+  for (const star of projected) {
+    const alpha = articleAlpha(star, progress);
+    if (alpha <= 0) continue;
+    alphas[indices.get(star.id)] = alpha;
+    projected[count++] = star;
+  }
+  projected.length = count;
+}
+
 export function starVisibility(depth, ndcX, ndcY) {
   if (depth <= 0) return 0;
   return (
