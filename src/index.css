@@ -725,8 +725,6 @@ html[data-cut] .observatory::after {
   padding: 8px 4px 8px 12px;
   text-align: left;
   border-left: 1px solid var(--star-color);
-  /* The leader reaches out from the star first; the words settle in after it. */
-  animation: appear 0.5s var(--ease) 0.15s backwards;
 }
 .star-label[data-side="right"] {
   padding: 8px 12px 8px 4px;
@@ -752,12 +750,6 @@ html[data-cut] .observatory::after {
   stroke: #ffffff8c;
   stroke-width: 1;
   fill: #fff;
-}
-.star-connector line {
-  animation: leader-reach 0.5s var(--ease) backwards;
-}
-.star-connector circle {
-  animation: leader-dot 0.4s ease backwards;
 }
 /* The wrapper around the leader and the title fades them out as one. Fading
    the title here as well would multiply the two and cut the fade short. */
@@ -792,12 +784,6 @@ html[data-cut] .observatory::after {
   text-decoration: underline;
   text-decoration-thickness: 1px;
   text-underline-offset: 4px;
-}
-.star-label.is-pointer-revealed,
-.star-connector.is-pointer-revealed line,
-.star-connector.is-pointer-revealed circle {
-  animation-duration: 0.12s;
-  animation-delay: 0s;
 }
 .star-invitation {
   font-style: normal;
@@ -1319,31 +1305,6 @@ html[data-cut] .observatory::after {
   font-size: 11px;
   line-height: 1.8;
   margin: 17px 0 0;
-}
-/* Dashes exist only while the leader is being drawn, so the finished line is
-   a plain stroke whatever its length. The line's pathLength is 1. */
-@keyframes leader-reach {
-  from {
-    stroke-dasharray: 1;
-    stroke-dashoffset: 1;
-  }
-  to {
-    stroke-dasharray: 1;
-    stroke-dashoffset: 0;
-  }
-}
-@keyframes leader-dot {
-  from {
-    opacity: 0;
-  }
-}
-@keyframes appear {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
 }
 @keyframes panel-in {
   from {

@@ -107,48 +107,9 @@ export function packStarLabels(
   return kept;
 }
 
-// The entrance takes 0.65 s. Allow at least 1.4 s to read the title, and
-// extra time on small screens to lift a finger from a swipe and tap.
-export const LABEL_FADE_SECONDS = 0.8;
-export const LABEL_MIN_DWELL_SECONDS = 2.05;
-export const COMPACT_LABEL_MIN_DWELL_SECONDS = 2.6;
-
-export function transitionStarLabels(
-  previous,
-  desired,
-  now,
-  immediate = false,
-  { compact = false, skipping = false } = {},
-) {
-  const enter = item => ({ ...item, enteredAt: now, leavingAt: null });
-  if (skipping) return [];
-  if (immediate) return desired.map(enter);
-  const dwell = compact ? COMPACT_LABEL_MIN_DWELL_SECONDS : LABEL_MIN_DWELL_SECONDS;
-  const wanted = new Map(desired.map(item => [item.id, item]));
-  const result = [];
-  for (const item of previous) {
-    const enteredAt = item.enteredAt ?? now;
-    const current = wanted.get(item.id);
-    if (current) {
-      wanted.delete(item.id);
-      result.push({ ...current, enteredAt, leavingAt: null });
-      continue;
-    }
-    if (item.leavingAt != null && now >= item.leavingAt + LABEL_FADE_SECONDS)
-      continue;
-    // A held title still owns its slot and accepts focus until fading begins.
-    const leavingAt = now < enteredAt + dwell ? null : item.leavingAt ?? now;
-    result.push({ ...item, enteredAt, leavingAt });
-  }
-  // Retiring titles keep only their own space. Admit one new star per pass.
-  if (result.length < (compact ? 3 : 5)) {
-    for (const item of wanted.values()) {
-      if (result.some(other => !other.rect || !item.rect || overlaps(other.rect,item.rect,14))) continue;
-      result.push(enter(item));
-      break;
-    }
-  }
-  return result;
+// Only this frame's packed stars can have labels. No exit queue or minimum dwell.
+export function transitionStarLabels(previous, desired) {
+  return desired.map(item => ({ ...item, leavingAt: null }));
 }
 
 export function sameStarLabels(a, b) {

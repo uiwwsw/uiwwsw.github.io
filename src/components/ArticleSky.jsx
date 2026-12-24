@@ -17,16 +17,13 @@ import {
   sameStarLabels,
   createStarLabelMemory,
   approachingStarLabel,
-  LABEL_FADE_SECONDS,
 } from "../utils/starSelection.js";
 import {
-  STAR_NEAR,
-  STAR_FAR,
-  STAR_EDGE,
   createStarProjectionBuffer,
   createStarUpdateClock,
   stepStarUpdateClock,
   readSkyObstacles,
+  syncArticleStars,
 } from "../utils/starVisibility.js";
 
 const ignoreRaycast = () => {};
@@ -56,11 +53,7 @@ const vertex = `
     float lit = smoothstep(at - uUnit * (.78 - .15 * aReadAt.y), at, uProgress);
     float flash = lit * (1. - smoothstep(at, at + uUnit * .3, uProgress));
     gl_PointSize *= mix(.66, 1., lit) * (1. + flash * .7);
-    float nearFade = smoothstep(${STAR_NEAR[0].toFixed(1)}, ${STAR_NEAR[1].toFixed(1)}, -p.z);
-    float farFade = 1.0 - smoothstep(${STAR_FAR[0].toFixed(1)}, ${STAR_FAR[1].toFixed(1)}, -p.z);
-    vec2 screen = abs(gl_Position.xy / max(.001, gl_Position.w));
-    float edgeFade = 1.0 - smoothstep(${STAR_EDGE[0]}, ${STAR_EDGE[1]}, max(screen.x, screen.y));
-    vAlpha = mix(.2, .95, uDetail) * mix(.24, 1., lit) * (1. + flash * .5) * mix(.08, 1.0, aVisible) * shimmer * nearFade * farFade * edgeFade * uOpacity;
+    vAlpha = aVisible * shimmer * uOpacity;
   }
 `;
 const fragment = `
@@ -124,8 +117,7 @@ const StarLabels=React.memo(function StarLabels({
           style={{
             pointerEvents:
               !selected && !focusing && item.leavingAt === null ? "auto" : "none",
-            opacity: selected || focusing || item.leavingAt !== null ? 0 : 1,
-            transition: `opacity ${LABEL_FADE_SECONDS}s ease`,
+            opacity: selected || focusing ? 0 : "var(--star-alpha, 0)",
           }}
         >
           {item.labelPlacement ? <DepthConnector item={item} registry={registry} quick={pointerRevealed} /> : (
@@ -213,7 +205,9 @@ export default function ArticleSky({
   const pointerLayout = useRef(0);
   const layoutMemory = useRef(createStarLabelMemory());
   const keyboardLabel = useRef(null);
-  const suppressUntil = useRef(0);
+  const visibilityRef = useRef(null);
+  const lastVisible = useRef(new Set());
+  const articleIndices = useMemo(() => new Map(articles.map((star,i)=>[star.id,i])), [articles]);
   const returningToRoute = useRef(false);
   React.useLayoutEffect(() => {
     // Only a label click has a saved view. Catalog links start a new view.
@@ -255,7 +249,6 @@ export default function ArticleSky({
     articles.forEach((article, i) => {
       positions.set(article.position, i * 3);
       color.set(article.color).toArray(colors, i * 3);
-      visibility[i] = !highlighted || highlighted.has(article.id) ? 1 : 0;
       indices[i] = i;
       const style = article.starStyle;
       styles.set(style ? [style.size, style.phase, style.period, style.shape] : [1, i, 24, 0], i * 4);
@@ -367,29 +360,34 @@ export default function ArticleSky({
     const { projected } = readable
       ? projection.update(camera, size.width, size.height)
       : projection.clear();
+    syncArticleStars(projected, viewProgress, articleIndices, buffers.visibility);
+    if (visibilityRef.current) visibilityRef.current.needsUpdate = true;
     candidates.current = projected;
+    for (const [id, record] of connectorRefs.current) {
+      const alpha = (buffers.visibility[articleIndices.get(id)] || 0) * uniforms.uOpacity.value;
+      const root = record.line.parentElement?.parentElement;
+      if (root && record.alpha !== alpha) {
+        root.style.setProperty("--star-alpha", String(alpha));
+        root.style.visibility = alpha ? "visible" : "hidden";
+        record.alpha = alpha;
+      }
+    }
+    // Repack on an actual crossing, even between normal layout ticks.
+    const ids = lastVisible.current;
+    if (ids.size !== projected.length || projected.some(star => !ids.has(star.id))) {
+      ids.clear();
+      for (const star of projected) ids.add(star.id);
+      tick.layout = true;
+    }
     if (pointer.current && tick.now >= pointerLayout.current) {
       tick.layout = true;
       pointerLayout.current = tick.now + .075;
     }
-    // Check every frame. Briefly suppress re-entry through a direction change.
-    if (journey.skipping || Math.abs(journey.speed) > journey.layout.band * 2.4)
-      suppressUntil.current = tick.now + 0.16;
-    if (!selected && !labelInteraction.current.restored && tick.now < suppressUntil.current) {
-      if (labelState.current.length) {
-        labelState.current = [];
-        setLabels([]);
-      }
-      updateClock.current.nextLayout = 0;
-      return;
-    }
-    // Picking stays current on every interactive frame, without rebuilding
-    // metadata/arrays. Only label layout runs at 5 Hz.
+    // Ordinary layout remains throttled while visibility updates every frame.
     if (!tick.layout) return;
     // Keep the actual DOM/layout alive behind the reader. Closing it restores
     // this same set instead of packing against the article-focused camera.
     if (selected || labelInteraction.current.restored) return;
-    // Hovering an article star is an explicit request, even outside its window.
     const pointed = pointer.current && !pointerOverLabel.current && !keyboardLabel.current
       ? nearbyStars(projected, pointer.current.x, pointer.current.y, compact)[0]
       : null;
@@ -403,16 +401,13 @@ export default function ArticleSky({
       }
     }
     const activeId = keyboardLabel.current || pointed?.id || pointerLabel.current;
-    const activeLabel = labelState.current.find(item => item.id === activeId);
+    const activeLabel = ids.has(activeId) ? labelState.current.find(item => item.id === activeId) : null;
     const visible = readable
       ? packStarLabels(
           projected
-            .filter(item => item.id !== activeLabel?.id &&
-              (item.id === pointed?.id || (viewProgress >= item.titleStart && viewProgress <= item.titleEnd)))
+            .filter(item => item.id !== activeLabel?.id)
             .sort((a,b) => a.titleStart - b.titleStart)
-            .map(item => item.id === pointed?.id
-              ? { ...item, labelPlacement: undefined }
-              : item.labelPlacement ? {
+            .map(item => item.labelPlacement ? {
               ...item, offsetX:item.labelPlacement.x-item.x,
               offsetY:item.labelPlacement.y-item.y,
             } : layoutMemory.current.apply(item))
@@ -429,7 +424,7 @@ export default function ArticleSky({
           size.height,
           compact,
           undefined,
-          labelState.current.map(item => item.id),
+          [], // Stable depth order in either direction. Only explicit focus takes priority.
           readSkyObstacles(
             gl.domElement.closest(".observatory"),
             gl.domElement.getBoundingClientRect(),
@@ -440,13 +435,7 @@ export default function ArticleSky({
         })
       : [];
     layoutMemory.current.remember(visible);
-    const next = transitionStarLabels(
-      labelState.current,
-      visible,
-      tick.now,
-      paused,
-      { compact, skipping: journey.skipping },
-    );
+    const next = transitionStarLabels(labelState.current, visible);
     labelState.current = next;
     setLabels((previous) => (sameStarLabels(previous, next) ? previous : next));
     } finally { profile?.end(profileStart); }
@@ -594,6 +583,7 @@ export default function ArticleSky({
           <bufferAttribute
             attach="attributes-aVisible"
             args={[buffers.visibility, 1]}
+            ref={visibilityRef}
           />
           <bufferAttribute
             attach="attributes-aIndex"
