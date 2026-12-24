@@ -95,7 +95,7 @@ test("label and click updates resume immediately after long sessions, regardless
   const sky = read("src/components/ArticleSky.jsx");
   assert.doesNotMatch(sky, /clock\.elapsedTime|lastCheck/);
   assert.ok(
-    sky.indexOf("candidates.current = picks") <
+    sky.includes("candidates.current = projected") && sky.indexOf("candidates.current = projected") <
       sky.indexOf("if (!tick.layout) return"),
   );
   const scene = read("src/components/UniverseScene.jsx");
@@ -191,7 +191,7 @@ test("the ordinary Moon–Earth route exposes real titles without requiring side
           .map((a) => project(a, camera, width, height))
           .filter(Boolean)
           .sort((a, b) => a.distance - b.distance);
-        const labels = packStarLabels(projected.filter(a => a.readAt === progress).map(a => ({...a,...a.labelPlacement})), width, height, compact, undefined, [], []);
+        const labels = packStarLabels(projected.filter(a => a.readAt === progress).map(a => ({...a, offsetX:a.labelPlacement.x-a.x, offsetY:a.labelPlacement.y-a.y})), width, height, compact, undefined, [], []);
         if (!labels.length) emptySamples++;
         labels.forEach((a) => discovered.add(a.id));
       }

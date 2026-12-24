@@ -89,18 +89,19 @@ test('desktop and compact titles remain clickable through their minimum, then fa
   }
 });
 
-test('skipping bands delays new titles without cutting short or extending a visible one', () => {
-  const a = { id: 'a' }, b = { id: 'b' }, c = { id: 'c' };
-  const skip = { skipping: true };
-  let labels = transitionStarLabels([], [a], 0);
-  labels = transitionStarLabels(labels, [b], 1, false, skip);
-  assert.equal(labels[0].leavingAt, null);
-  labels = transitionStarLabels(labels, [b], 2.1, false, skip);
-  assert.equal(labels[0].leavingAt, 2.1);
-  labels = transitionStarLabels(labels, [b], 3, false, skip);
-  assert.deepEqual(labels, []);
-  assert.deepEqual(transitionStarLabels(labels, [c], 3.2),
-    [{ ...c, enteredAt: 3.2, leavingAt: null }]);
+test('fast travel clears even a newly entered title in either motion mode', () => {
+  const held = transitionStarLabels([], [{id:'first'}], 0);
+  for (const immediate of [false, true])
+    assert.deepEqual(transitionStarLabels(held, [{id:'next'}], .1, immediate, {skipping:true}), []);
+});
+
+test('one star can enter while a different rectangle is still occupied', () => {
+  const star = (id,x) => ({id, rect:{x,y:100,width:198,height:82}});
+  const a = star('a',10), b = star('b',15), c = star('c',400);
+  const held = transitionStarLabels([], [a,c], 0);
+  assert.deepEqual(held.map(s=>s.id), ['a']);
+  const next = transitionStarLabels(held, [b,c], .2);
+  assert.deepEqual(next.map(s=>s.id), ['a','c']);
 });
 
 test('a slow pass and a reversal keep the original entry time', () => {

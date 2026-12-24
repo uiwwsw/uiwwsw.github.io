@@ -13,6 +13,12 @@ export function nearbyStars(candidates, x, y, compact) {
     )
     .slice(0, 8);
 }
+const overlaps = (a, b, gap = 8) =>
+  a.x < b.x + b.width + gap &&
+  a.x + a.width + gap > b.x &&
+  a.y < b.y + b.height + gap &&
+  a.y + a.height + gap > b.y;
+
 export function packStarLabels(
   candidates,
   width,
@@ -41,11 +47,6 @@ export function packStarLabels(
       height: compact ? 185 : 160,
     },
   ];
-  const overlaps = (a, b, gap = 8) =>
-    a.x < b.x + b.width + gap &&
-    a.x + a.width + gap > b.x &&
-    a.y < b.y + b.height + gap &&
-    a.y + a.height + gap > b.y;
   // Keep a readable title in place while it is still valid. Tiny camera changes
   // must not constantly replace labels with whichever star became nearer.
   const priority = new Map(
@@ -65,6 +66,8 @@ export function packStarLabels(
       [12, -labelHeight],
       [-labelWidth - 12, -labelHeight],
     ];
+    // A fixed Html anchor must reserve the same rectangle it actually draws.
+    if (item.labelPlacement && Number.isFinite(item.offsetX)) placements.length = 1;
     for (const [offsetX, offsetY] of placements) {
       const rect = {
         x: item.x + offsetX,
@@ -118,10 +121,10 @@ export function transitionStarLabels(
   { compact = false, skipping = false } = {},
 ) {
   const enter = item => ({ ...item, enteredAt: now, leavingAt: null });
+  if (skipping) return [];
   if (immediate) return desired.map(enter);
   const dwell = compact ? COMPACT_LABEL_MIN_DWELL_SECONDS : LABEL_MIN_DWELL_SECONDS;
   const wanted = new Map(desired.map(item => [item.id, item]));
-  let retiring = false;
   const result = [];
   for (const item of previous) {
     const enteredAt = item.enteredAt ?? now;
@@ -134,14 +137,17 @@ export function transitionStarLabels(
     if (item.leavingAt != null && now >= item.leavingAt + LABEL_FADE_SECONDS)
       continue;
     // A held title still owns its slot and accepts focus until fading begins.
-    retiring = true;
     const leavingAt = now < enteredAt + dwell ? null : item.leavingAt ?? now;
     result.push({ ...item, enteredAt, leavingAt });
   }
-  // A long fling can cross many bands. Only admit titles from the current
-  // view once the camera catches up, without queuing intermediate stops.
-  if (!retiring && !skipping)
-    for (const item of wanted.values()) result.push(enter(item));
+  // Retiring titles keep only their own space. Admit one new star per pass.
+  if (result.length < (compact ? 3 : 5)) {
+    for (const item of wanted.values()) {
+      if (result.some(other => !other.rect || !item.rect || overlaps(other.rect,item.rect,14))) continue;
+      result.push(enter(item));
+      break;
+    }
+  }
   return result;
 }
 

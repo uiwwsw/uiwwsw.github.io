@@ -1,6 +1,5 @@
 import { updateDepthConnector } from "../utils/depthConnector.js";
 import { createSkyProfile } from "../utils/skyProfile.js";
-import { resolveBand, titleAppearsAt } from "../utils/depthBands.js";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { Html } from "@react-three/drei";
@@ -53,8 +52,8 @@ const vertex = `
     gl_PointSize *= 1. + vFlare * .18;
     // Stars of a station wait dim, then light up one after another as the
     // traveller pulls in. The order is fixed, so scrolling back undoes it.
-    float at = aReadAt.x - uUnit * (.78 - .15 * aReadAt.y);
-    float lit = smoothstep(at - uUnit * .1, at, uProgress);
+    float at = aReadAt.x;
+    float lit = smoothstep(at - uUnit * (.78 - .15 * aReadAt.y), at, uProgress);
     float flash = lit * (1. - smoothstep(at, at + uUnit * .3, uProgress));
     gl_PointSize *= mix(.66, 1., lit) * (1. + flash * .7);
     float nearFade = smoothstep(${STAR_NEAR[0].toFixed(1)}, ${STAR_NEAR[1].toFixed(1)}, -p.z);
@@ -166,7 +165,12 @@ const StarLabels=React.memo(function StarLabels({
             onBlur={() => events.current.blurLabel()}
             onClick={() => events.current.openLabel(item)}
           >
-            <span>{TOPICS[item.topic].label}{item.starStyle?.invitation && <em className="star-invitation" title={item.starStyle.invitation}>{item.starStyle.invitation === "다시 발견한 기록" ? "다시 발견" : item.starStyle.invitation}</em>}</span>
+            <span>
+              {TOPICS[item.topic].label}
+              {item.publishedAt && <time className="star-invitation" dateTime={item.publishedAt}>
+                {item.publishedAt.slice(0,10).replaceAll("-",".")}
+              </time>}
+            </span>
             <strong>{item.title}</strong>
           </button>
         </Html>
@@ -209,7 +213,7 @@ export default function ArticleSky({
   const pointerLayout = useRef(0);
   const layoutMemory = useRef(createStarLabelMemory());
   const keyboardLabel = useRef(null);
-  const readingBand = useRef(null);
+  const suppressUntil = useRef(0);
   const returningToRoute = useRef(false);
   React.useLayoutEffect(() => {
     // Only a label click has a saved view. Catalog links start a new view.
@@ -236,14 +240,6 @@ export default function ArticleSky({
       ),
     [articles, highlighted, compact],
   );
-  const bandIds = useMemo(() => {
-    const groups=new Map();
-    for(const item of articles){
-      if(!groups.has(item.bandIndex))groups.set(item.bandIndex,[]);
-      groups.get(item.bandIndex).push(item.id);
-    }
-    return groups;
-  }, [articles]);
   const glow = useMemo(glowTexture, []);
   useEffect(() => () => glow.dispose(), [glow]);
   const cloudRefs = useRef([]);
@@ -264,7 +260,7 @@ export default function ArticleSky({
       const style = article.starStyle;
       styles.set(style ? [style.size, style.phase, style.period, style.shape] : [1, i, 24, 0], i * 4);
       accents[i] = style?.accent || 0;
-      readAt.set([article.readAt ?? 0, article.slotIndex || 0], i * 2);
+      readAt.set([article.titleStart ?? article.readAt ?? 0, article.slotIndex || 0], i * 2);
     });
     return { positions, colors, visibility, indices, styles, accents, readAt };
   }, [articles, highlighted]);
@@ -360,28 +356,32 @@ export default function ArticleSky({
     // Use the actual camera depth, not its scroll target, during a flight.
     const viewProgress = clamp((32 + sector.origin[2] - camera.position.z) / 160);
     const plan = articles[0]?.plan;
-    readingBand.current = plan ? resolveBand(viewProgress, plan, readingBand.current) : -1;
     uniforms.uProgress.value = viewProgress;
     uniforms.uUnit.value = plan?.unit || 0.03;
     if (navigation?.moving) labelInteraction.current.locked = false;
-    // Do not start a title's dwell timer on a band crossed while pulling
-    // back from the reader. Resume once the camera reaches the route.
-    if (!selected && returningToRoute.current && Math.abs(viewProgress - progress) < .004) {
+    if (!selected && returningToRoute.current && Math.abs(viewProgress - progress) < .004)
       returningToRoute.current = false;
-      readingBand.current = plan ? resolveBand(viewProgress, plan) : -1;
-    }
     const readable = progress > 0.1 && !selected && !focusing && !returningToRoute.current;
     // Reading stars are an overlay, including where the Earth lies behind them.
     // Keep hit testing consistent with the depth-independent point material.
-    const { projected, picks } = readable
+    const { projected } = readable
       ? projection.update(camera, size.width, size.height)
       : projection.clear();
-    candidates.current = picks;
-    // Desktop hit targets must include the same distant stars the pointer can reveal.
-    if (pointer.current) candidates.current = projected;
+    candidates.current = projected;
     if (pointer.current && tick.now >= pointerLayout.current) {
       tick.layout = true;
       pointerLayout.current = tick.now + .075;
+    }
+    // Check every frame. Briefly suppress re-entry through a direction change.
+    if (journey.skipping || Math.abs(journey.speed) > journey.layout.band * 2.4)
+      suppressUntil.current = tick.now + 0.16;
+    if (!selected && !labelInteraction.current.restored && tick.now < suppressUntil.current) {
+      if (labelState.current.length) {
+        labelState.current = [];
+        setLabels([]);
+      }
+      updateClock.current.nextLayout = 0;
+      return;
     }
     // Picking stays current on every interactive frame, without rebuilding
     // metadata/arrays. Only label layout runs at 5 Hz.
@@ -389,8 +389,12 @@ export default function ArticleSky({
     // Keep the actual DOM/layout alive behind the reader. Closing it restores
     // this same set instead of packing against the article-focused camera.
     if (selected || labelInteraction.current.restored) return;
+    // Hovering an article star is an explicit request, even outside its window.
+    const pointed = pointer.current && !pointerOverLabel.current && !keyboardLabel.current
+      ? nearbyStars(projected, pointer.current.x, pointer.current.y, compact)[0]
+      : null;
     if (pointer.current && !keyboardLabel.current && !pointerOverLabel.current && !focusing) {
-      const intent = approachingStarLabel(labelState.current, pointer.current, pointerLabel.current, compact);
+      const intent = pointed?.id || approachingStarLabel(labelState.current, pointer.current, pointerLabel.current, compact);
       if (intent !== pointerLabel.current) {
         pointerLabel.current = intent;
         labelInteraction.current.locked = !!intent;
@@ -398,14 +402,17 @@ export default function ArticleSky({
         if (intent) setHovered(intent);
       }
     }
-    const activeId = keyboardLabel.current || pointerLabel.current;
+    const activeId = keyboardLabel.current || pointed?.id || pointerLabel.current;
     const activeLabel = labelState.current.find(item => item.id === activeId);
     const visible = readable
       ? packStarLabels(
-          projected.filter(item => item.bandIndex === readingBand.current && item.id !== activeLabel?.id &&
-              viewProgress >= titleAppearsAt(item.plan, item.bandIndex, item.slotIndex))
-            .sort((a,b) => a.slotIndex-b.slotIndex)
-            .map(item => item.labelPlacement ? {
+          projected
+            .filter(item => item.id !== activeLabel?.id &&
+              (item.id === pointed?.id || (viewProgress >= item.titleStart && viewProgress <= item.titleEnd)))
+            .sort((a,b) => a.titleStart - b.titleStart)
+            .map(item => item.id === pointed?.id
+              ? { ...item, labelPlacement: undefined }
+              : item.labelPlacement ? {
               ...item, offsetX:item.labelPlacement.x-item.x,
               offsetY:item.labelPlacement.y-item.y,
             } : layoutMemory.current.apply(item))
@@ -422,13 +429,15 @@ export default function ArticleSky({
           size.height,
           compact,
           undefined,
-          bandIds.get(readingBand.current) || [],
+          labelState.current.map(item => item.id),
           readSkyObstacles(
             gl.domElement.closest(".observatory"),
             gl.domElement.getBoundingClientRect(),
           ),
           [activeId],
-        )
+        ).map(item => item.labelPlacement ? item : {
+          ...item, labelPlacement: { x:item.rect.x, y:item.rect.y, offsetX:item.offsetX, offsetY:item.offsetY },
+        })
       : [];
     layoutMemory.current.remember(visible);
     const next = transitionStarLabels(
@@ -450,7 +459,6 @@ export default function ArticleSky({
     pointerOverLabel.current = null;
     labelState.current = [];
     layoutMemory.current.clear();
-    readingBand.current = null;
     keyboardLabel.current = null;
     labelInteraction.current.locked = false;
     labelInteraction.current.returnRequested = false;
@@ -477,13 +485,8 @@ export default function ArticleSky({
       const nearby = hits(event);
       if (nearby.length) {
         const item = nearby[0];
-        if (item.bandIndex !== readingBand.current) {
-          labelInteraction.current.locked = false;
-          labelInteraction.current.restored = false;
-          pointerLabel.current = null;
-          keyboardLabel.current = null;
-          events.current.onSeek(item);
-        } else events.current.openLabel(item);
+        if (event.shiftKey) events.current.onSeek(item);
+        else events.current.openLabel(item);
       }
     };
     const surface = canvas.closest(".observatory") || canvas;
@@ -510,10 +513,10 @@ export default function ArticleSky({
       const rect = canvas.getBoundingClientRect();
       pointer.current = { x: event.clientX - rect.left, y: event.clientY - rect.top };
       pointerOverLabel.current = event.target.closest(".star-label")?.dataset.articleStar || null;
-      const id = pointerOverLabel.current ||
+      const id = pointerOverLabel.current || hits(event)[0]?.id ||
         approachingStarLabel(labelState.current, pointer.current, pointerLabel.current, compact);
       activate(id);
-      if (!id) setHovered(hits(event)[0]?.id || null);
+
     };
     const down = (event) => {
       if (events.current.selected || events.current.focusing) return;
