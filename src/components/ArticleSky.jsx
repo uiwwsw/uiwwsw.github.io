@@ -11,11 +11,10 @@ import {
 } from "../utils/observatory.js";
 import {
   nearbyStars,
-  packStarLabels,
+  followStarLabels,
   pickBudget,
   transitionStarLabels,
   sameStarLabels,
-  createStarLabelMemory,
   approachingStarLabel,
 } from "../utils/starSelection.js";
 import {
@@ -112,9 +111,11 @@ const StarLabels=React.memo(function StarLabels({
         <Html
           key={item.id}
           position={item.position}
+          className="article-callout"
           zIndexRange={[8, 1]}
-          calculatePosition={item.labelPlacement ? () => [item.labelPlacement.x, item.labelPlacement.y] : undefined}
           style={{
+            "--star-color": item.color,
+            translate: item.labelPlacement ? `${item.labelPlacement.offsetX}px ${item.labelPlacement.offsetY}px` : undefined,
             pointerEvents:
               !selected && !focusing && item.leavingAt === null ? "auto" : "none",
             opacity: selected || focusing ? 0 : "var(--star-alpha, 0)",
@@ -159,9 +160,9 @@ const StarLabels=React.memo(function StarLabels({
           >
             <span>
               {TOPICS[item.topic].label}
-              {item.publishedAt && <time className="star-invitation" dateTime={item.publishedAt}>
-                {item.publishedAt.slice(0,10).replaceAll("-",".")}
-              </time>}
+              {item.publishedAt && <> · <time className="star-date" dateTime={item.publishedAt}>
+                {item.publishedAt.slice(0,10).replace(/-/g, ".")}
+              </time></>}
             </span>
             <strong>{item.title}</strong>
           </button>
@@ -203,7 +204,6 @@ export default function ArticleSky({
   const pointerLabel = useRef(null);
   const pointerOverLabel = useRef(null);
   const pointerLayout = useRef(0);
-  const layoutMemory = useRef(createStarLabelMemory());
   const keyboardLabel = useRef(null);
   const visibilityRef = useRef(null);
   const lastVisible = useRef(new Set());
@@ -401,40 +401,10 @@ export default function ArticleSky({
       }
     }
     const activeId = keyboardLabel.current || pointed?.id || pointerLabel.current;
-    const activeLabel = ids.has(activeId) ? labelState.current.find(item => item.id === activeId) : null;
     const visible = readable
-      ? packStarLabels(
-          projected
-            .filter(item => item.id !== activeLabel?.id)
-            .sort((a,b) => a.titleStart - b.titleStart)
-            .map(item => item.labelPlacement ? {
-              ...item, offsetX:item.labelPlacement.x-item.x,
-              offsetY:item.labelPlacement.y-item.y,
-            } : layoutMemory.current.apply(item))
-            .concat(activeLabel ? [{
-              ...activeLabel,
-              // Preserve the actual click target even as its star crosses a
-              // depth band. The connector can continue following the star.
-              labelPlacement: activeLabel.labelPlacement || { x: activeLabel.rect.x, y: activeLabel.rect.y },
-              offsetX: activeLabel.rect.x - activeLabel.x,
-              offsetY: activeLabel.rect.y - activeLabel.y,
-              leavingAt: null,
-            }] : []),
-          size.width,
-          size.height,
-          compact,
-          undefined,
-          [], // Stable depth order in either direction. Only explicit focus takes priority.
-          readSkyObstacles(
-            gl.domElement.closest(".observatory"),
-            gl.domElement.getBoundingClientRect(),
-          ),
-          [activeId],
-        ).map(item => item.labelPlacement ? item : {
-          ...item, labelPlacement: { x:item.rect.x, y:item.rect.y, offsetX:item.offsetX, offsetY:item.offsetY },
-        })
+      ? followStarLabels(projected, labelState.current, size.width, size.height, compact,
+          readSkyObstacles(gl.domElement.closest(".observatory"), gl.domElement.getBoundingClientRect()), activeId, viewProgress)
       : [];
-    layoutMemory.current.remember(visible);
     const next = transitionStarLabels(labelState.current, visible);
     labelState.current = next;
     setLabels((previous) => (sameStarLabels(previous, next) ? previous : next));
@@ -447,7 +417,6 @@ export default function ArticleSky({
     pointerLabel.current = null;
     pointerOverLabel.current = null;
     labelState.current = [];
-    layoutMemory.current.clear();
     keyboardLabel.current = null;
     labelInteraction.current.locked = false;
     labelInteraction.current.returnRequested = false;
