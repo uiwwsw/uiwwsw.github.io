@@ -394,6 +394,9 @@ const lunarFragment = `
     vec3 color = dust * warmth * (pow(light, 0.9) * 1.4 * smoothstep(0.0, 0.12, relief + 0.04)) * daylight;
     // Earthshine: the ground is never fully black, only very dark.
     color += dust * vec3(0.012, 0.017, 0.028);
+    // Subtle directional blue earthshine for night terrain relief
+    float earthshine = max(dot(n, normalize(vec3(0.84, 0.26, -0.46))), 0.0);
+    color += dust * vec3(0.085, 0.12, 0.19) * earthshine * (1.0 - daylight);
     gl_FragColor = vec4(color, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>

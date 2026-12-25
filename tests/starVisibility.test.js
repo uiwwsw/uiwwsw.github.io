@@ -8,10 +8,14 @@ import {
   starVisibility,
   createStarUpdateClock,
   stepStarUpdateClock,
+  readingLight,
+  syncArticleStars,
+  titleLight,
   STAR_NEAR,
   STAR_EDGE,
 } from "../src/utils/starVisibility.js";
 import {
+  followStarLabels,
   packStarLabels,
   nearbyStars,
   transitionStarLabels,
@@ -282,4 +286,39 @@ test("slider rail and endpoint markers share native thumb travel inside the full
   );
   assert.doesNotMatch(slider, /onPointer|onTouch|onMouse/);
   assert.match(slider, /min="0"\s+max="100"/);
+});
+
+test("the first stars fade across the old cutoff and stop accepting hits in the dark", () => {
+  const indices = new Map([["a", 0]]);
+  const alphas = new Float32Array(1);
+  const sample = progress => {
+    const stars = [{ id: "a", visibility: 1 }];
+    syncArticleStars(stars, progress, indices, alphas);
+    assert.equal(stars.length, alphas[0] > 0 ? 1 : 0);
+    return alphas[0];
+  };
+  const points = [0.065, 0.08, 0.095, 0.099, 0.1, 0.101, 0.11, 0.125];
+  const forward = points.map(sample);
+  assert.equal(forward[0], 0);
+  assert.equal(forward.at(-1), 1);
+  assert.ok(forward.every((value, i) => !i || value > forward[i - 1]));
+  assert.deepEqual(points.reverse().map(sample), forward.reverse());
+  assert.ok(readingLight(0.101) - readingLight(0.099) < 0.06);
+  assert.ok(Math.abs(starVisibility(20, 0.9, 0) - 0.5) < 0.01);
+});
+
+test("the first title is placed before it brightens and fades on the return trip", () => {
+  const star = { id: "a", x: 320, y: 220, bandIndex: 0, titleStart: 0.132, readAt: 0.14 };
+  let labels = [];
+  const sample = progress => {
+    labels = followStarLabels([star], labels, 800, 600, false, [], null, progress);
+    return labels.length ? titleLight(labels[0], progress) : 0;
+  };
+  const ramp = [0.11, 0.117, 0.125, 0.132, 0.14];
+  const forward = ramp.map(sample);
+  assert.equal(forward[0], 0);
+  assert.equal(forward.at(-1), 1);
+  assert.ok(forward.every((value, i) => !i || value > forward[i - 1]));
+  assert.deepEqual(ramp.reverse().map(sample), forward.reverse());
+  assert.equal(titleLight({ ...star, bandIndex: 1 }, 0.11), 1);
 });

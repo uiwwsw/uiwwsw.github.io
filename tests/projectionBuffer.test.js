@@ -147,7 +147,7 @@ test("inactive screens skip projection and stable scene subtrees are memoized wi
   const sky = read("src/components/ArticleSky.jsx");
   assert.match(
     sky,
-    /const readable = progress > 0\.1 && !selected && !focusing/,
+    /const readable = light > 0 && !selected && !focusing/,
   );
   assert.match(
     sky,

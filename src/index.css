@@ -566,9 +566,10 @@ html[data-cut] .observatory::after {
   min-height: 44px;
   font-size: 14px;
   font-weight: 500;
-  color: var(--regolith);
+  color: #fff;
+  text-shadow: 0 1px 3px #000, 0 0 8px #000;
   text-decoration: underline;
-  text-decoration-color: #ffffff40;
+  text-decoration-color: #ffffff80;
   text-underline-offset: 5px;
 }
 .opening-skip:hover {

@@ -6,7 +6,7 @@ import {
   createBackgroundStarData,
   createSkyPreview,
 } from "../src/utils/skyBackdrop.js";
-import { flightPose } from "../src/utils/observatory.js";
+import { departurePose } from "../src/utils/lunarDeparture.js";
 
 test("initial HTML star anchors project to the same positions as the actual GPU starfield", () => {
   for (const compact of [false, true]) {
@@ -17,7 +17,7 @@ test("initial HTML star anchors project to the same positions as the actual GPU 
     assert.equal(data.sizes.length, compact ? 2800 : 6000);
     assert.equal(new Set(stars.map((s) => s.id)).size, 96);
     for (const aspect of [390 / 844, 1440 / 900, 3440 / 1440]) {
-      const pose = flightPose(0, compact);
+      const pose = departurePose(0, compact);
       const camera = new THREE.PerspectiveCamera(
         compact ? 58 : 46,
         aspect,
