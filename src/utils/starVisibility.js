@@ -3,12 +3,27 @@ import { clamp } from "./observatory.js";
 
 export const STAR_NEAR = [2, 12];
 export const STAR_FAR = [38, 58];
-export const STAR_EDGE = [0.94, 1.0];
+export const STAR_EDGE = [0.80, 1.0];
 export const STAR_PICK_ALPHA = 0.002;
 const smooth = (a, b, value) => {
   const t = clamp((value - a) / (b - a));
   return t * t * (3 - 2 * t);
 };
+
+export function readingLight(progress) {
+  return smooth(0.065, 0.125, progress);
+}
+
+// Pack the first titles while still faint. Their stagger follows the camera
+// in either direction and finishes by the first reading position.
+export function titleEntrance(star) {
+  return star.bandIndex === 0 ? star.titleStart - 0.018 : star.titleStart;
+}
+
+export function titleLight(star, progress) {
+  if (star.bandIndex !== 0) return 1;
+  return smooth(titleEntrance(star), Math.min(star.titleStart + 0.006, star.readAt), progress);
+}
 
 // Use the same frame sample for the point, its connector and the title.
 export function articleAlpha(star, progress) {
@@ -16,11 +31,12 @@ export function articleAlpha(star, progress) {
 }
 
 export function syncArticleStars(projected, progress, indices, alphas) {
+  const light = readingLight(progress);
   alphas.fill(0);
   let count = 0;
   for (const star of projected) {
-    const alpha = articleAlpha(star, progress);
-    if (alpha <= 0) continue;
+    const alpha = articleAlpha(star, progress) * light;
+    if (alpha < STAR_PICK_ALPHA) continue;
     alphas[indices.get(star.id)] = alpha;
     projected[count++] = star;
   }

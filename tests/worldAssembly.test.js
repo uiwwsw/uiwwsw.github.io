@@ -6,12 +6,14 @@ import { createWorldAssembly, scrubWorldAssembly, worldAssemblyLayout, assemblyE
 import { flightPose, earthPosition, EARTH_RADIUS } from "../src/utils/observatory.js";
 import { createLunarCraters, createLunarPlains, lunarCurve, lunarFalloff, lunarGround, lunarHeight, lunarSegments, LUNAR_RADIUS, LUNAR_REACH } from "../src/utils/lunarTerrain.js";
 
-test("logo-only opening lands, holds at eye level, then lifts off into the flight route", () => {
-  assert.equal(lunarDeparture(0).veil,1);
+test("the starry opening lands, holds at eye level, then lifts off into the flight route", () => {
+  assert.ok(lunarDeparture(0).veil < 1);
   assert.equal(lunarDeparture(0).logo,0);
   assert.equal(lunarDeparture(.25).logo,1);
   for(const compact of [false,true]){
     const start=departurePose(0,compact), landed=departurePose(.47,compact);
+    assert.ok(start.target[1] > start.position[1], "starts looking up");
+    assert.ok(departurePose(.1, compact).position[1] < start.position[1], "descending early");
     assert.ok(start.position[1]>landed.position[1]+20);
     assert.equal(landed.position[1],2);
     assert.deepEqual(departurePose(.45,compact),departurePose(.54,compact));

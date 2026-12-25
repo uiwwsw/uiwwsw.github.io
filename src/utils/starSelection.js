@@ -1,3 +1,5 @@
+import { titleEntrance } from "./starVisibility.js";
+
 export const pickBudget = (compact) => (compact ? 36 : 64);
 export function nearbyStars(candidates, x, y, compact) {
   const radius = compact ? 24 : 15;
@@ -122,7 +124,7 @@ export function followStarLabels(projected, previous, width, height, compact, ob
   }
   if (kept.length >= (compact ? 3 : 5)) return kept;
   const options = [...visible.values()]
-    .filter(star=>star.id===activeId || progress >= star.titleStart)
+    .filter(star => star.id === activeId || progress >= titleEntrance(star))
     .sort((a,b)=>Math.abs(progress-a.readAt)-Math.abs(progress-b.readAt))
     .map(star=>({...star,offsetX:star.labelPlacement?.offsetX,offsetY:star.labelPlacement?.offsetY,labelPlacement:undefined}));
   // Reserve extra space for relative motion between layout samples.

@@ -23,6 +23,8 @@ import {
   stepStarUpdateClock,
   readSkyObstacles,
   syncArticleStars,
+  readingLight,
+  titleLight,
 } from "../utils/starVisibility.js";
 
 const ignoreRaycast = () => {};
@@ -348,13 +350,14 @@ export default function ArticleSky({
     }
     // Use the actual camera depth, not its scroll target, during a flight.
     const viewProgress = clamp((32 + sector.origin[2] - camera.position.z) / 160);
+    const light = readingLight(viewProgress);
     const plan = articles[0]?.plan;
     uniforms.uProgress.value = viewProgress;
     uniforms.uUnit.value = plan?.unit || 0.03;
     if (navigation?.moving) labelInteraction.current.locked = false;
     if (!selected && returningToRoute.current && Math.abs(viewProgress - progress) < .004)
       returningToRoute.current = false;
-    const readable = progress > 0.1 && !selected && !focusing && !returningToRoute.current;
+    const readable = light > 0 && !selected && !focusing && !returningToRoute.current;
     // Reading stars are an overlay, including where the Earth lies behind them.
     // Keep hit testing consistent with the depth-independent point material.
     const { projected } = readable
@@ -364,7 +367,9 @@ export default function ArticleSky({
     if (visibilityRef.current) visibilityRef.current.needsUpdate = true;
     candidates.current = projected;
     for (const [id, record] of connectorRefs.current) {
-      const alpha = (buffers.visibility[articleIndices.get(id)] || 0) * uniforms.uOpacity.value;
+      const pinned = id === pointerLabel.current || id === keyboardLabel.current;
+      const reveal = pinned ? 1 : titleLight(record.item, viewProgress);
+      const alpha = (buffers.visibility[articleIndices.get(id)] || 0) * uniforms.uOpacity.value * reveal;
       const root = record.line.parentElement?.parentElement;
       if (root && record.alpha !== alpha) {
         root.style.setProperty("--star-alpha", String(alpha));

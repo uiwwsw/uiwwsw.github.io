@@ -1,4 +1,5 @@
-import { flightPose, seededRandom } from "./observatory.js";
+import { departurePose } from "./lunarDeparture.js";
+import { seededRandom } from "./observatory.js";
 
 // A small fixed set of bright guide stars bridges the prerendered HTML and GPU.
 // The rest of the sky can vary per visit without moving those first-paint stars.
@@ -40,7 +41,7 @@ const dot = (a, b) => a.reduce((sum, value, i) => sum + value * b[i], 0);
 const normalize = (v) => v.map((value) => value / Math.hypot(...v));
 export function createSkyPreview(compact) {
   const data = generateStars(compact);
-  const pose = flightPose(0, compact);
+  const pose = departurePose(0, compact);
   const forward = normalize(pose.target.map((v, i) => v - pose.position[i]));
   const right = normalize([-forward[2], 0, forward[0]]);
   const up = [

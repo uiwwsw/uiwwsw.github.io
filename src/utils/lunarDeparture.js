@@ -7,12 +7,12 @@ export function openingEase(start, end, value) {
 }
 export function lunarDeparture(progress) {
   const p = clamp(progress);
-  const landing = openingEase(.16, .43, p);
+  const landing = openingEase(.025, .43, p);
   const takeoff = openingEase(.55, 1, p);
   return {
     progress: p,
     logo: openingEase(0, .25, p),
-    veil: 1 - openingEase(.13, .32, p),
+    veil: .16 * (1 - openingEase(0, .29, p)),
     landing,
     takeoff,
     // The sun clears the horizon while the camera settles on the surface.
@@ -34,6 +34,6 @@ export function departurePose(progress, compact = false) {
   const glance = 16 * takeoff * takeoff * (1 - takeoff) * (1 - takeoff);
   return {
     position: [end.position[0], 2 + (1 - landing) * 24 + takeoff * (end.position[1] - 2), end.position[2]],
-    target: [end.target[0], -5 + landing * 12 + takeoff * (end.target[1] - 7) - glance * LIFTOFF_GLANCE, end.target[2]],
+    target: [end.target[0], 31 - landing * 24 + takeoff * (end.target[1] - 7) - glance * LIFTOFF_GLANCE, end.target[2]],
   };
 }
